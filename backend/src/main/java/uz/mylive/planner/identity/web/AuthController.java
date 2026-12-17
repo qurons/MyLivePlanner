@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import uz.mylive.planner.identity.application.IdentityService;
+import uz.mylive.planner.identity.infrastructure.GoogleIdTokenVerifier;
 import uz.mylive.planner.shared.security.CurrentUser;
 
 import java.util.Map;
@@ -23,9 +24,11 @@ import java.util.UUID;
 public class AuthController {
 
     private final IdentityService identityService;
+    private final GoogleIdTokenVerifier googleIdTokenVerifier;
 
-    public AuthController(IdentityService identityService) {
+    public AuthController(IdentityService identityService, GoogleIdTokenVerifier googleIdTokenVerifier) {
         this.identityService = identityService;
+        this.googleIdTokenVerifier = googleIdTokenVerifier;
     }
 
     public record OtpRequest(@NotBlank String phone) {}
@@ -39,7 +42,6 @@ public class AuthController {
 
     public record GoogleLoginRequest(
             @NotBlank String idToken,
-            String email,
             String platform,
             String deviceName
     ) {}
@@ -78,10 +80,10 @@ public class AuthController {
             @Valid @RequestBody GoogleLoginRequest request,
             @RequestHeader(value = "Accept-Language", defaultValue = "uz-Latn") String locale
     ) {
-        // Production: verify Google ID token signature & audience via Google public JWKS
-        String googleSub = "google:" + Integer.toHexString(request.idToken().hashCode());
+        GoogleIdTokenVerifier.GoogleIdentity google = googleIdTokenVerifier.verify(request.idToken());
+        String email = google.emailVerified() ? google.email() : null;
         return identityService.loginWithGoogle(
-                googleSub, request.email(), request.platform(), request.deviceName(), locale);
+                "google:" + google.subject(), email, request.platform(), request.deviceName(), locale);
     }
 
     @PostMapping("/auth/guest")

@@ -55,6 +55,8 @@ app:
       issuer: https://api.myliveplanner.uz
       access-ttl-seconds: 900
       refresh-ttl-days: 30
+    # Comma-separated OAuth client IDs (Android, iOS, web) accepted as Google ID token audiences.
+    google-client-ids: ${GOOGLE_CLIENT_IDS:}
     journal-encryption-key: ${JOURNAL_ENC_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
   ai:
     monthly-budget-usd: ${AI_MONTHLY_BUDGET_USD:2000}

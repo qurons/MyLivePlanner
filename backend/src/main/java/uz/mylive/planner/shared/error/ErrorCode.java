@@ -27,6 +27,8 @@ public enum ErrorCode {
             "AI limiti tugadi", "Лимит AI исчерпан", "AI limit reached"),
     PLAN_LIMIT_REACHED(HttpStatus.PAYMENT_REQUIRED, "PLAN_LIMIT_REACHED",
             "Bepul tarif limiti tugadi", "Лимит бесплатного тарифа исчерпан", "Free plan limit reached"),
+    FEATURE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "FEATURE_UNAVAILABLE",
+            "Bu imkoniyat hozircha mavjud emas", "Функция временно недоступна", "This feature is not available"),
     AI_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "AI_CONSENT_REQUIRED",
             "Moliyaviy maʼlumotlarni AI ga berishga rozilik yoqilmagan", "Требуется согласие на доступ AI к финансам", "AI finance consent required");
 

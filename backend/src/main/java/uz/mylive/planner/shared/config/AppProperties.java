@@ -10,8 +10,13 @@ public record AppProperties(
 ) {
     public record Security(
             Jwt jwt,
-            String journalEncryptionKey
+            String journalEncryptionKey,
+            java.util.List<String> googleClientIds
     ) {
+        public Security {
+            googleClientIds = googleClientIds == null ? java.util.List.of() : java.util.List.copyOf(googleClientIds);
+        }
+
         public record Jwt(
                 String secret,
                 String issuer,
