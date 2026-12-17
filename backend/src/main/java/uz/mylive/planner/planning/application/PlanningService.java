@@ -8,6 +8,7 @@ import uz.mylive.planner.planning.api.TaskCompletedEvent;
 import uz.mylive.planner.planning.domain.*;
 import uz.mylive.planner.planning.infrastructure.*;
 import uz.mylive.planner.shared.error.ApiException;
+import uz.mylive.planner.shared.sync.SyncableChange;
 import uz.mylive.planner.shared.error.ErrorCode;
 
 import java.math.BigDecimal;
@@ -120,7 +121,7 @@ public class PlanningService implements PlanningApi {
         g.setDueDate(cmd.dueDate());
         g.setSource(cmd.source() != null ? cmd.source() : "USER");
         g.setProgress(g.computeMetricProgress());
-        Goal saved = goalRepo.save(g);
+        Goal saved = saveGoal(g);
         recalculateGoalUpwards(userId, saved.getParentId());
         return saved;
     }
@@ -141,7 +142,7 @@ public class PlanningService implements PlanningApi {
         if (goal.getProgress().compareTo(new BigDecimal("100.00")) >= 0) {
             goal.setStatus(Goal.Status.COMPLETED);
         }
-        goalRepo.save(goal);
+        saveGoal(goal);
         recalculateGoalUpwards(userId, goal.getParentId());
         return saved;
     }
@@ -150,7 +151,7 @@ public class PlanningService implements PlanningApi {
     public void deleteGoal(UUID userId, UUID goalId) {
         Goal goal = requireGoal(userId, goalId);
         goal.softDelete();
-        goalRepo.save(goal);
+        saveGoal(goal);
         recalculateGoalUpwards(userId, goal.getParentId());
     }
 
@@ -225,7 +226,7 @@ public class PlanningService implements PlanningApi {
         t.setBigRock(Boolean.TRUE.equals(input.bigRock()));
         t.setMit(Boolean.TRUE.equals(input.mit()));
         t.setRrule(input.rrule());
-        Task saved = taskRepo.save(t);
+        Task saved = saveTask(t);
         recalculateGoalUpwards(userId, saved.getGoalId());
         return saved;
     }
@@ -242,7 +243,7 @@ public class PlanningService implements PlanningApi {
         if (patch.quadrant() != null) t.setQuadrant(Task.Quadrant.valueOf(patch.quadrant().toUpperCase()));
         if (patch.bigRock() != null) t.setBigRock(patch.bigRock());
         if (patch.mit() != null) t.setMit(patch.mit());
-        return taskRepo.save(t);
+        return saveTask(t);
     }
 
     @Transactional
@@ -253,7 +254,7 @@ public class PlanningService implements PlanningApi {
         t.setCompletedAt(Instant.now());
         if (energyImpact != null) t.setEnergyImpact(energyImpact);
         if (engagement != null) t.setEngagement(engagement);
-        Task saved = taskRepo.save(t);
+        Task saved = saveTask(t);
         recalculateGoalUpwards(userId, saved.getGoalId());
         events.publishEvent(new TaskCompletedEvent(userId, saved.getId(), saved.getGoalId()));
         return saved;
@@ -264,7 +265,7 @@ public class PlanningService implements PlanningApi {
         Task t = taskRepo.findByIdAndUserIdAndDeletedAtIsNull(taskId, userId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Vazifa topilmadi"));
         t.softDelete();
-        taskRepo.save(t);
+        saveTask(t);
         recalculateGoalUpwards(userId, t.getGoalId());
     }
 
@@ -289,7 +290,7 @@ public class PlanningService implements PlanningApi {
         h.setReward(input.reward());
         h.setTargetCount(input.targetCount() != null ? input.targetCount() : 1);
         h.setUnit(input.unit());
-        return habitRepo.save(h);
+        return saveHabit(h);
     }
 
     @Transactional
@@ -316,7 +317,7 @@ public class PlanningService implements PlanningApi {
         if (current > habit.getStreakBest()) {
             habit.setStreakBest(current);
         }
-        return habitRepo.save(habit);
+        return saveHabit(habit);
     }
 
     public List<OdysseyPlan> listOdysseyPlans(UUID userId) {
@@ -456,7 +457,7 @@ public class PlanningService implements PlanningApi {
             List<Goal> children = goalRepo.findAllByUserIdAndParentIdAndDeletedAtIsNull(userId, currentId);
             List<Task> tasks = taskRepo.findAllByGoalIdAndDeletedAtIsNull(currentId);
             goal.setProgress(PlanningCalculator.computeWeightedGoalProgress(goal, children, tasks));
-            goalRepo.save(goal);
+            saveGoal(goal);
             currentId = goal.getParentId();
         }
     }
@@ -477,4 +478,66 @@ public class PlanningService implements PlanningApi {
             LocalTime cueTime, String cuePlace, UUID stackAfterHabitId, String minimalVersion,
             String bundleWith, String reward, Integer targetCount, String unit
     ) {}
+
+    // --- Sync change feed: every write of a synced aggregate also appends to the user's change log. ---
+
+    private Goal saveGoal(Goal goal) {
+        Goal saved = goalRepo.save(goal);
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("id", saved.getId().toString());
+        p.put("parentId", str(saved.getParentId()));
+        p.put("level", saved.getLevel().name());
+        p.put("title", saved.getTitle());
+        p.put("why", saved.getWhy());
+        p.put("metricType", saved.getMetricType().name());
+        p.put("startValue", saved.getStartValue());
+        p.put("targetValue", saved.getTargetValue());
+        p.put("currentValue", saved.getCurrentValue());
+        p.put("progress", saved.getProgress());
+        p.put("status", saved.getStatus().name());
+        p.put("dueDate", str(saved.getDueDate()));
+        publishSync(saved.getUserId(), "goal", saved.getId(), saved.getDeletedAt(), p);
+        return saved;
+    }
+
+    private Task saveTask(Task task) {
+        Task saved = taskRepo.save(task);
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("id", saved.getId().toString());
+        p.put("goalId", str(saved.getGoalId()));
+        p.put("title", saved.getTitle());
+        p.put("dueDate", str(saved.getDueDate()));
+        p.put("startTime", str(saved.getStartTime()));
+        p.put("durationMin", saved.getDurationMin());
+        p.put("quadrant", saved.getQuadrant().name());
+        p.put("status", saved.getStatus().name());
+        p.put("isBigRock", saved.isBigRock());
+        p.put("isMit", saved.isMit());
+        publishSync(saved.getUserId(), "task", saved.getId(), saved.getDeletedAt(), p);
+        return saved;
+    }
+
+    private Habit saveHabit(Habit habit) {
+        Habit saved = habitRepo.save(habit);
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("id", saved.getId().toString());
+        p.put("goalId", str(saved.getGoalId()));
+        p.put("title", saved.getTitle());
+        p.put("identityStatement", saved.getIdentityStatement());
+        p.put("minimalVersion", saved.getMinimalVersion());
+        p.put("cueTime", str(saved.getCueTime()));
+        p.put("cuePlace", saved.getCuePlace());
+        p.put("streakCurrent", saved.getStreakCurrent());
+        p.put("streakBest", saved.getStreakBest());
+        publishSync(saved.getUserId(), "habit", saved.getId(), saved.getDeletedAt(), p);
+        return saved;
+    }
+
+    private void publishSync(UUID userId, String entity, UUID id, Instant deletedAt, Map<String, Object> payload) {
+        events.publishEvent(new SyncableChange(userId, entity, id, deletedAt != null ? "DELETE" : "UPSERT", payload));
+    }
+
+    private static String str(Object value) {
+        return value == null ? null : value.toString();
+    }
 }

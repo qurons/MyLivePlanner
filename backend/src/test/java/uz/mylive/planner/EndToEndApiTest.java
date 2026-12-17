@@ -171,10 +171,18 @@ class EndToEndApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accepted[0]").value(changeId.toString()));
 
-        mockMvc.perform(get("/api/v1/sync/pull?cursor=0&limit=50")
+        // Goals and tasks created through REST above are in the feed too; find the pushed change's position.
+        JsonNode firstPull = objectMapper.readTree(mockMvc.perform(get("/api/v1/sync/pull?cursor=0&limit=500")
                         .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.changes.length()").value(1));
+                .andExpect(jsonPath("$.changes[?(@.entityId == '%s')]".formatted(entityId)).value(org.hamcrest.Matchers.hasSize(1)))
+                .andReturn().getResponse().getContentAsString());
+        long pushedSeq = 0;
+        for (JsonNode c : firstPull.get("changes")) {
+            if (c.get("entityId").asString().equals(entityId.toString())) {
+                pushedSeq = c.get("serverSeq").asLong();
+            }
+        }
 
         // 5b. Sync idempotency & DELETE_WINS conflict resolution
         mockMvc.perform(post("/api/v1/sync/push")
@@ -221,8 +229,8 @@ class EndToEndApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accepted[0]").value(staleEditChangeId.toString()));
 
-        // Pull after cursor=1 should show only the DELETE (stale edit resolved via DELETE_WINS)
-        mockMvc.perform(get("/api/v1/sync/pull?cursor=1&limit=50")
+        // Pull after the pushed change should show only the DELETE (stale edit resolved via DELETE_WINS)
+        mockMvc.perform(get("/api/v1/sync/pull?cursor=" + pushedSeq + "&limit=50")
                         .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changes.length()").value(1))
