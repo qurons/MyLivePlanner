@@ -11,7 +11,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.http.HttpMethod;
+import uz.mylive.planner.admin.security.AdminPermissions.Permission;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.preauth.AbstractPreAuthenticatedProcessingFilter;
@@ -38,7 +39,7 @@ public class AdminSecurityConfig {
     @Bean
     @Order(1)
     public SecurityFilterChain adminSecurityFilterChain(HttpSecurity http, AdminSessionTokens tokens,
-                                                        JwtAuthenticationConverter jwtAuthenticationConverter,
+                                                        AdminAuthorityResolver authorityResolver,
                                                         CorsConfigurationSource corsConfigurationSource) throws Exception {
         return http
                 .securityMatcher("/api/admin/**")
@@ -50,11 +51,25 @@ public class AdminSecurityConfig {
                         .requestMatchers("/api/admin/v1/auth/login", "/api/admin/v1/auth/logout").permitAll()
                         .requestMatchers("/api/admin/v1/auth/me", "/api/admin/v1/auth/mfa/**")
                         .hasAuthority(AdminSessionTokens.AUTHORITY_ADMIN)
-                        .anyRequest().hasAuthority(AdminSessionTokens.AUTHORITY_MFA)
+                        // Every other admin action needs the TOTP-verified session and the role's permission.
+                        .requestMatchers(HttpMethod.GET, "/api/admin/v1/dashboard/**").hasAuthority(Permission.DASHBOARD_READ.authority())
+                        .requestMatchers(HttpMethod.GET, "/api/admin/v1/users", "/api/admin/v1/users/**").hasAuthority(Permission.USERS_READ.authority())
+                        .requestMatchers(HttpMethod.POST, "/api/admin/v1/users/*/block").hasAuthority(Permission.USERS_BLOCK.authority())
+                        .requestMatchers(HttpMethod.POST, "/api/admin/v1/users/*/premium").hasAuthority(Permission.USERS_PREMIUM.authority())
+                        .requestMatchers(HttpMethod.GET, "/api/admin/v1/subscriptions").hasAuthority(Permission.BILLING_READ.authority())
+                        .requestMatchers(HttpMethod.GET, "/api/admin/v1/ai/**").hasAuthority(Permission.AI_READ.authority())
+                        .requestMatchers(HttpMethod.POST, "/api/admin/v1/ai/prompts").hasAuthority(Permission.AI_PROMPTS_WRITE.authority())
+                        .requestMatchers(HttpMethod.GET, "/api/admin/v1/feature-flags").hasAuthority(Permission.FLAGS_READ.authority())
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/v1/feature-flags").hasAuthority(Permission.FLAGS_WRITE.authority())
+                        .requestMatchers(HttpMethod.GET, "/api/admin/v1/audit-logs").hasAuthority(Permission.AUDIT_READ.authority())
+                        .requestMatchers(HttpMethod.GET, "/api/admin/v1/tickets").hasAuthority(Permission.TICKETS_READ.authority())
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/v1/tickets/*").hasAuthority(Permission.TICKETS_WRITE.authority())
+                        .requestMatchers("/api/admin/v1/admins", "/api/admin/v1/admins/**").hasAuthority(Permission.ADMINS_MANAGE.authority())
+                        .anyRequest().denyAll()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .bearerTokenResolver(cookieTokenResolver())
-                        .jwt(jwt -> jwt.decoder(tokens.decoder()).jwtAuthenticationConverter(jwtAuthenticationConverter))
+                        .jwt(jwt -> jwt.decoder(tokens.decoder()).jwtAuthenticationConverter(authorityResolver))
                 )
                 .build();
     }

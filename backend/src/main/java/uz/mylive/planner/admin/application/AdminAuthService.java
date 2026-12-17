@@ -33,10 +33,12 @@ public class AdminAuthService {
     private final AdminService adminService;
     private final AppProperties props;
     private final Clock clock;
+    private final uz.mylive.planner.admin.infrastructure.AdminRoleRepository roleRepo;
 
     public AdminAuthService(AdminUserRepository adminRepo, PasswordEncoder passwordEncoder, AdminSessionTokens tokens,
                             AesGcmEncryptor encryptor, ExpiringStore store, AdminService adminService,
-                            AppProperties props) {
+                            AppProperties props, uz.mylive.planner.admin.infrastructure.AdminRoleRepository roleRepo) {
+        this.roleRepo = roleRepo;
         this.adminRepo = adminRepo;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
@@ -50,7 +52,8 @@ public class AdminAuthService {
     /** A signed-in admin session. mfaPassed false means only MFA enrollment is allowed. */
     public record Session(String token, AdminProfile profile) {}
 
-    public record AdminProfile(UUID id, String email, String fullName, boolean mfaEnabled, boolean mfaPassed) {}
+    public record AdminProfile(UUID id, String email, String fullName, boolean mfaEnabled, boolean mfaPassed,
+                               String role, java.util.List<String> permissions) {}
 
     public record MfaSetup(String secret, String otpauthUri) {}
 
@@ -132,7 +135,13 @@ public class AdminAuthService {
         return new Session(tokens.issue(admin.getId(), mfaPassed), toProfile(admin, mfaPassed));
     }
 
-    private static AdminProfile toProfile(AdminUser admin, boolean mfaPassed) {
-        return new AdminProfile(admin.getId(), admin.getEmail(), admin.getFullName(), admin.isTotpEnabled(), mfaPassed);
+    private AdminProfile toProfile(AdminUser admin, boolean mfaPassed) {
+        String role = roleRepo.findById(admin.getRoleId()).map(r -> r.getCode()).orElse(null);
+        // Permissions apply only once the session has passed TOTP, so show none before that.
+        java.util.List<String> permissions = mfaPassed
+                ? uz.mylive.planner.admin.security.AdminPermissions.of(role).stream().map(Enum::name).sorted().toList()
+                : java.util.List.of();
+        return new AdminProfile(admin.getId(), admin.getEmail(), admin.getFullName(), admin.isTotpEnabled(), mfaPassed,
+                role, permissions);
     }
 }

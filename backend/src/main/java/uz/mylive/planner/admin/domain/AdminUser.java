@@ -62,5 +62,6 @@ public class AdminUser {
     public UUID getRoleId() { return roleId; }
     public void setRoleId(UUID roleId) { this.roleId = roleId; }
     public boolean isActive() { return active; }
+    public java.time.Instant getCreatedAt() { return createdAt; }
     public void setActive(boolean active) { this.active = active; }
 }

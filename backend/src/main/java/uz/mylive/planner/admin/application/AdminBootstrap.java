@@ -48,6 +48,14 @@ public class AdminBootstrap {
     @Transactional
     public void seedDefaults() {
         retireLeakedDefaultPassword();
+        // Every role the code defines exists as a row, so admins can be assigned to it.
+        uz.mylive.planner.admin.security.AdminPermissions.ROLES.values().forEach(def ->
+                roleRepo.findByCode(def.code()).orElseGet(() -> {
+                    AdminRole r = new AdminRole();
+                    r.setCode(def.code());
+                    r.setName(def.name());
+                    return roleRepo.save(r);
+                }));
         String email = props.admin().bootstrapEmail();
         String password = props.admin().bootstrapPassword();
         if (adminRepo.count() == 0) {

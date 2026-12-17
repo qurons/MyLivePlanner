@@ -30,9 +30,12 @@ public class AdminController {
 
     private final AdminAuthService authService;
     private final boolean cookieSecure;
+    private final uz.mylive.planner.admin.application.AdminAccountService accountService;
 
     public AdminController(AdminService adminService, uz.mylive.planner.shared.ratelimit.RateLimiter rateLimiter,
-                           AdminAuthService authService, uz.mylive.planner.shared.config.AppProperties props) {
+                           AdminAuthService authService, uz.mylive.planner.shared.config.AppProperties props,
+                           uz.mylive.planner.admin.application.AdminAccountService accountService) {
+        this.accountService = accountService;
         this.authService = authService;
         this.cookieSecure = props.admin().cookieSecure();
         this.adminService = adminService;
@@ -98,6 +101,41 @@ public class AdminController {
                 .maxAge(maxAgeSeconds)
                 .build();
         response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    // --- Admin accounts (Super Admin) ---
+
+    public record CreateAdminRequest(@NotBlank String email, String fullName, @NotBlank String role, @NotBlank String password) {}
+
+    public record UpdateAdminRequest(String role, Boolean active) {}
+
+    @GetMapping("/admins/roles")
+    public List<uz.mylive.planner.admin.application.AdminAccountService.RoleInfo> adminRoles() {
+        return accountService.roles();
+    }
+
+    @GetMapping("/admins")
+    public List<uz.mylive.planner.admin.application.AdminAccountService.AdminAccount> admins() {
+        return accountService.list();
+    }
+
+    @PostMapping("/admins")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    public uz.mylive.planner.admin.application.AdminAccountService.AdminAccount createAdmin(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateAdminRequest req, HttpServletRequest http) {
+        return accountService.create(CurrentUser.id(jwt), req.email(), req.fullName(), req.role(), req.password(), http.getRemoteAddr());
+    }
+
+    @PatchMapping("/admins/{id}")
+    public uz.mylive.planner.admin.application.AdminAccountService.AdminAccount updateAdmin(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody UpdateAdminRequest req, HttpServletRequest http) {
+        return accountService.update(CurrentUser.id(jwt), id, req.role(), req.active(), http.getRemoteAddr());
+    }
+
+    @PostMapping("/admins/{id}/mfa/reset")
+    public uz.mylive.planner.admin.application.AdminAccountService.AdminAccount resetAdminMfa(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, HttpServletRequest http) {
+        return accountService.resetMfa(CurrentUser.id(jwt), id, http.getRemoteAddr());
     }
 
     @GetMapping("/dashboard/metrics")

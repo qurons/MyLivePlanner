@@ -8,4 +8,10 @@ import java.util.UUID;
 
 public interface AdminUserRepository extends JpaRepository<AdminUser, UUID> {
     Optional<AdminUser> findByEmailAndActiveTrue(String email);
+
+    Optional<AdminUser> findByEmailIgnoreCase(String email);
+
+    java.util.List<AdminUser> findAllByOrderByCreatedAtAsc();
+
+    long countByRoleIdAndActiveTrue(UUID roleId);
 }
