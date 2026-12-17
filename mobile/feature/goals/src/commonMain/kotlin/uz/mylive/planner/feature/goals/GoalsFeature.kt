@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.goals
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -68,7 +70,12 @@ class GoalsStore(
                 )
                 syncEngine.enqueueChange(
                     UuidV7.generate(now), "goal", id, "UPSERT",
-                    """{"id":"$id","title":"${intent.title.trim()}","level":"${intent.level}"}""", now
+                    buildJsonObject {
+                        put("id", id)
+                        put("title", intent.title.trim())
+                        put("level", intent.level)
+                        intent.why.ifBlank { null }?.let { put("why", it) }
+                    }.toString(), now
                 )
             }
         }

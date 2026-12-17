@@ -36,7 +36,10 @@ class SyncEngineTest {
             }
         }
         val api = PlannerApiClient(baseUrl = "http://localhost/api/v1", engine = mockEngine)
-        val engine = SyncEngine(db.outboxDao(), db.syncStateDao(), api, "dev-1")
+        val engine = SyncEngine(
+            db.outboxDao(), db.syncStateDao(), api, "dev-1",
+            SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao())
+        )
 
         engine.enqueueChange("chg-1", "task", "task-1", "UPSERT", """{"id":"task-1","title":"Test"}""", 1000L)
         assertEquals(1, engine.observePendingCount().first())

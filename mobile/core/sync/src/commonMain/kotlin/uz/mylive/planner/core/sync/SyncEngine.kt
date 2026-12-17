@@ -28,10 +28,15 @@ class SyncEngine(
     private val outboxDao: OutboxDao,
     private val syncStateDao: SyncStateDao,
     private val apiClient: PlannerApiClient,
-    private val deviceId: String
+    private val deviceId: String,
+    private val applier: SyncChangeApplier
 ) {
     private val _status = MutableStateFlow(SyncStatus.SYNCED)
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
+
+    companion object {
+        const val PULL_PAGE_SIZE = 200
+    }
 
     fun observePendingCount(): Flow<Int> = outboxDao.observePendingCount()
 
@@ -69,16 +74,25 @@ class SyncEngine(
                 }
             }
 
-            val currentState = syncStateDao.get() ?: SyncStateEntity()
-            val pullRes = apiClient.pullSync(currentState.serverSeq)
-            syncStateDao.save(
-                SyncStateEntity(
-                    serverSeq = pullRes.nextCursor,
-                    lastSyncedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            // Pull pages until caught up. Each page is applied to the local database before its cursor
+            // is saved, so after a crash the next sync resumes from the last fully applied page.
+            var cursor = (syncStateDao.get() ?: SyncStateEntity()).serverSeq
+            while (true) {
+                val page = apiClient.pullSync(cursor, PULL_PAGE_SIZE)
+                applier.apply(page.changes)
+                syncStateDao.save(
+                    SyncStateEntity(
+                        serverSeq = page.nextCursor,
+                        lastSyncedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                    )
                 )
-            )
+                val advanced = page.nextCursor > cursor
+                cursor = page.nextCursor
+                if (page.changes.size < PULL_PAGE_SIZE || !advanced) break
+            }
+            val pullRes = cursor
             _status.value = SyncStatus.SYNCED
-            pullRes.nextCursor
+            pullRes
         }.onFailure {
             _status.value = SyncStatus.ERROR
         }

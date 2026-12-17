@@ -21,6 +21,7 @@ kotlin {
             implementation(project(":core:designsystem"))
             implementation(project(":core:database"))
             implementation(project(":core:sync"))
+            implementation(libs.kotlinx.serialization.json)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)

@@ -16,6 +16,9 @@ interface GoalDao {
 
     @Query("UPDATE goals SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id")
     suspend fun softDelete(id: String, deletedAt: Long)
+
+    @Query("SELECT * FROM goals WHERE id = :id")
+    suspend fun getById(id: String): GoalEntity?
 }
 
 @Dao
@@ -28,6 +31,12 @@ interface TaskDao {
 
     @Query("UPDATE tasks SET status = :status, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateStatus(id: String, status: String, updatedAt: Long)
+
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun getById(id: String): TaskEntity?
+
+    @Query("UPDATE tasks SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id")
+    suspend fun softDelete(id: String, deletedAt: Long)
 }
 
 @Dao
@@ -37,6 +46,12 @@ interface HabitDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(habit: HabitEntity)
+
+    @Query("SELECT * FROM habits WHERE id = :id")
+    suspend fun getById(id: String): HabitEntity?
+
+    @Query("UPDATE habits SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id")
+    suspend fun softDelete(id: String, deletedAt: Long)
 }
 
 @Dao
@@ -52,6 +67,18 @@ interface FinanceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTransaction(tx: TransactionEntity)
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun getAccount(id: String): AccountEntity?
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun getTransaction(id: String): TransactionEntity?
+
+    @Query("UPDATE accounts SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id")
+    suspend fun softDeleteAccount(id: String, deletedAt: Long)
+
+    @Query("UPDATE transactions SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id")
+    suspend fun softDeleteTransaction(id: String, deletedAt: Long)
 }
 
 @Dao
@@ -67,6 +94,10 @@ interface OutboxDao {
 
     @Query("DELETE FROM outbox WHERE changeId IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
+
+    /** Entity ids with local changes not yet accepted by the server. */
+    @Query("SELECT DISTINCT entityId FROM outbox")
+    suspend fun pendingEntityIds(): List<String>
 }
 
 @Dao

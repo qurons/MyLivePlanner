@@ -21,6 +21,7 @@ import uz.mylive.planner.core.database.*
 import uz.mylive.planner.core.designsystem.UfqColors
 import uz.mylive.planner.core.designsystem.UfqTheme
 import uz.mylive.planner.core.network.PlannerApiClient
+import uz.mylive.planner.core.sync.SyncChangeApplier
 import uz.mylive.planner.core.sync.SyncEngine
 import uz.mylive.planner.feature.aicoach.AiCoachScreen
 import uz.mylive.planner.feature.aicoach.AiCoachStore
@@ -49,7 +50,12 @@ fun initPlannerKoin(db: PlannerDatabase, baseUrl: String = "http://10.0.2.2:8080
             module {
                 single { db }
                 single { PlannerApiClient(baseUrl = baseUrl) }
-                single { SyncEngine(db.outboxDao(), db.syncStateDao(), get(), UuidV7.generate()) }
+                single {
+                    SyncEngine(
+                        db.outboxDao(), db.syncStateDao(), get(), UuidV7.generate(),
+                        SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao())
+                    )
+                }
                 single { AuthStore(get()) }
                 single { TodayStore(get(), get()) }
                 single { PlannerStore(get()) }

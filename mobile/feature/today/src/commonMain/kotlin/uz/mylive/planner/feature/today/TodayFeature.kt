@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.today
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,7 +77,7 @@ class TodayStore(
                     db.taskDao().updateStatus(intent.task.id, nextStatus, now)
                     syncEngine.enqueueChange(
                         UuidV7.generate(now), "task", intent.task.id, "UPSERT",
-                        """{"id":"${intent.task.id}","status":"$nextStatus"}""", now
+                        buildJsonObject { put("id", intent.task.id); put("status", nextStatus) }.toString(), now
                     )
                 }
                 is TodayIntent.CheckHabit -> {
@@ -98,7 +100,7 @@ class TodayStore(
                     )
                     syncEngine.enqueueChange(
                         UuidV7.generate(now), "task", id, "UPSERT",
-                        """{"id":"$id","title":"${intent.title.trim()}"}""", now
+                        buildJsonObject { put("id", id); put("title", intent.title.trim()); put("isMit", true) }.toString(), now
                     )
                 }
                 TodayIntent.TriggerSync -> syncEngine.synchronize()

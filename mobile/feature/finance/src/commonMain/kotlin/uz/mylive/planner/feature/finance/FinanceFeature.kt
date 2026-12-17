@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.finance
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -109,7 +111,15 @@ class FinanceStore(
         )
         syncEngine.enqueueChange(
             UuidV7.generate(now), "transaction", txId, "UPSERT",
-            """{"id":"$txId","type":"$type","amount":$amount,"note":"$note"}""", now
+            buildJsonObject {
+                put("id", txId)
+                put("accountId", account.id)
+                put("type", type)
+                put("amount", amount)
+                put("currency", account.currency)
+                put("occurredAt", now)
+                put("note", note)
+            }.toString(), now
         )
     }
 
