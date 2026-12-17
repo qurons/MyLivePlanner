@@ -1,0 +1,59 @@
+@use '@angular/material' as mat;
+
+:root {
+  --mlp-paper: #f5f3ee;
+  --mlp-card: #ffffff;
+  --mlp-ink: #14202b;
+  --mlp-ink-2: #5a6573;
+  --mlp-line: #e6e1d8;
+  --mlp-night: #12263a;
+  --mlp-sun: #e8643c;
+  --mlp-sun-dark: #b9461f;
+  --mlp-teal: #1f7a6b;
+  --mlp-gold: #f2b33d;
+  --mlp-blue: #2f5bd3;
+  --mlp-rose: #c8436a;
+  --mlp-red: #c23b3b;
+}
+
+[data-theme='dark'] {
+  --mlp-paper: #0e1620;
+  --mlp-card: #162230;
+  --mlp-ink: #f2efe9;
+  --mlp-ink-2: #a2aebc;
+  --mlp-line: #263547;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  background-color: var(--mlp-paper);
+  color: var(--mlp-ink);
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.ufq-card {
+  background: var(--mlp-card);
+  border: 1px solid var(--mlp-line);
+  border-radius: 18px;
+  padding: 18px 20px;
+}
+
+.ufq-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ufq-badge--teal { background: rgba(31, 122, 107, 0.14); color: var(--mlp-teal); }
+.ufq-badge--sun { background: rgba(232, 100, 60, 0.14); color: var(--mlp-sun-dark); }
+.ufq-badge--gold { background: rgba(242, 179, 61, 0.22); color: #8a5b00; }
+.ufq-badge--red { background: rgba(194, 59, 59, 0.14); color: var(--mlp-red); }
+.ufq-badge--neutral { background: rgba(90, 101, 115, 0.14); color: var(--mlp-ink-2); }

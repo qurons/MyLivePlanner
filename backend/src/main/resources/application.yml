@@ -1,0 +1,67 @@
+spring:
+  application:
+    name: live-planner-backend
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/live_planner}
+    username: ${DB_USERNAME:mlp_user}
+    password: ${DB_PASSWORD:mlp_dev_password}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  ai:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:disabled-dev-key}
+      chat:
+        options:
+          model: claude-sonnet-4-5-20250929
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:dev-only-change-this-256-bit-secret-key-for-my-live-planner-2026}
+      issuer: https://api.myliveplanner.uz
+      access-ttl-seconds: 900
+      refresh-ttl-days: 30
+    journal-encryption-key: ${JOURNAL_ENC_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+  ai:
+    monthly-budget-usd: ${AI_MONTHLY_BUDGET_USD:2000}
+    default-heavy-model: claude-sonnet-5-5
+    default-light-model: claude-haiku-5-5
+  storage:
+    minio-endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    minio-bucket: ${MINIO_BUCKET:live-planner-media}
+    minio-access-key: ${MINIO_ACCESS_KEY:mlp_minio}
+    minio-secret-key: ${MINIO_SECRET_KEY:mlp_minio_password}

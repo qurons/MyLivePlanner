@@ -1,0 +1,187 @@
+package uz.mylive.planner.feature.auth
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import uz.mylive.planner.core.common.MviStore
+import uz.mylive.planner.core.designsystem.*
+import uz.mylive.planner.core.network.PlannerApiClient
+
+data class OnboardingUiState(
+    val step: Int = 0,
+    val phone: String = "+998",
+    val otpCode: String = "",
+    val healthScore: Float = 70f,
+    val workScore: Float = 65f,
+    val playScore: Float = 50f,
+    val loveScore: Float = 80f,
+    val missionText: String = "",
+    val isLoading: Boolean = false,
+    val error: String? = null
+)
+
+sealed interface AuthIntent {
+    data class PhoneChanged(val phone: String) : AuthIntent
+    data class OtpChanged(val code: String) : AuthIntent
+    data class DashboardChanged(val health: Float, val work: Float, val play: Float, val love: Float) : AuthIntent
+    data class MissionChanged(val text: String) : AuthIntent
+    data object ContinueGuest : AuthIntent
+    data object NextStep : AuthIntent
+    data object FinishOnboarding : AuthIntent
+}
+
+class AuthStore(private val apiClient: PlannerApiClient) : MviStore<OnboardingUiState, AuthIntent, Unit>(OnboardingUiState()) {
+    override fun onIntent(intent: AuthIntent) {
+        when (intent) {
+            is AuthIntent.PhoneChanged -> setState { copy(phone = intent.phone, error = null) }
+            is AuthIntent.OtpChanged -> setState { copy(otpCode = intent.code, error = null) }
+            is AuthIntent.DashboardChanged -> setState {
+                copy(healthScore = intent.health, workScore = intent.work, playScore = intent.play, loveScore = intent.love)
+            }
+            is AuthIntent.MissionChanged -> setState { copy(missionText = intent.text) }
+            AuthIntent.ContinueGuest -> {
+                setState { copy(step = 1) }
+                scope.launch {
+                    runCatching { apiClient.guestLogin() }
+                        .onSuccess { apiClient.accessToken = it.accessToken }
+                }
+            }
+            AuthIntent.NextStep -> setState { copy(step = (step + 1).coerceAtMost(2)) }
+            AuthIntent.FinishOnboarding -> emitEffect(Unit)
+        }
+    }
+}
+
+@Composable
+fun OnboardingScreen(
+    store: AuthStore,
+    onCompleted: () -> Unit
+) {
+    val state by store.state.collectAsState()
+    LaunchedEffect(Unit) {
+        store.effects.collect { onCompleted() }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        UfqNightCard {
+            UfqBadge(text = "My Live Planner", backgroundColor = UfqColors.Sun)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = when (state.step) {
+                    0 -> "Hayotingizni 7 darajada rejalashtiring"
+                    1 -> "Hayot paneli (4 asosiy koʻrsatkich)"
+                    else -> "80 yoshdagi tavalludingiz va missiya"
+                },
+                style = MaterialTheme.typography.headlineMedium
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "5 daqiqada vizyon, birinchi maqsad va haftalik reja",
+                style = MaterialTheme.typography.bodyMedium,
+                color = UfqColors.Paper.copy(alpha = 0.8f)
+            )
+        }
+
+        when (state.step) {
+            0 -> {
+                UfqCard {
+                    Text("Telefon raqami bilan kirish", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = state.phone,
+                        onValueChange = { store.onIntent(AuthIntent.PhoneChanged(it)) },
+                        label = { Text("Telefon (+998...)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    UfqPillButton(
+                        text = "SMS kod olish",
+                        onClick = { store.onIntent(AuthIntent.NextStep) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { store.onIntent(AuthIntent.ContinueGuest) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text("Mehmon sifatida sinab koʻrish")
+                    }
+                }
+            }
+            1 -> {
+                UfqCard {
+                    Text("Hozirgi hayotingizni baholang (0–100%)", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(12.dp))
+                    GaugeSlider("Salomatlik", state.healthScore) {
+                        store.onIntent(AuthIntent.DashboardChanged(it, state.workScore, state.playScore, state.loveScore))
+                    }
+                    GaugeSlider("Ish va karyera", state.workScore) {
+                        store.onIntent(AuthIntent.DashboardChanged(state.healthScore, it, state.playScore, state.loveScore))
+                    }
+                    GaugeSlider("Zavq va dam olish", state.playScore) {
+                        store.onIntent(AuthIntent.DashboardChanged(state.healthScore, state.workScore, it, state.loveScore))
+                    }
+                    GaugeSlider("Sevgi va oila", state.loveScore) {
+                        store.onIntent(AuthIntent.DashboardChanged(state.healthScore, state.workScore, state.playScore, it))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    UfqPillButton(
+                        text = "Davom etish",
+                        onClick = { store.onIntent(AuthIntent.NextStep) },
+                        containerColor = UfqColors.Sun,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            else -> {
+                UfqCard {
+                    Text("Shaxsiy missiya bayonoti", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Yaqinlaringiz siz haqingizda nima deyishini xohlaysiz? 2–3 jumlada yozing.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = UfqColors.Ink2
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = state.missionText,
+                        onValueChange = { store.onIntent(AuthIntent.MissionChanged(it)) },
+                        label = { Text("Mening missiyam") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    UfqPillButton(
+                        text = "Rejalashtirishni boshlash",
+                        onClick = { store.onIntent(AuthIntent.FinishOnboarding) },
+                        containerColor = UfqColors.Teal,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GaugeSlider(label: String, value: Float, onValueChange: (Float) -> Unit) {
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, fontWeight = FontWeight.Medium)
+            Text("${value.toInt()}%", color = UfqColors.Teal, fontWeight = FontWeight.SemiBold)
+        }
+        Slider(value = value, onValueChange = onValueChange, valueRange = 0f..100f)
+    }
+}

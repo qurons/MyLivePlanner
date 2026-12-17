@@ -1,0 +1,251 @@
+package uz.mylive.planner.feature.finance
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import uz.mylive.planner.core.common.MoneyFormatter
+import uz.mylive.planner.core.common.MviStore
+import uz.mylive.planner.core.common.UuidV7
+import uz.mylive.planner.core.database.*
+import uz.mylive.planner.core.designsystem.*
+import uz.mylive.planner.core.sync.SyncEngine
+
+data class CategoryBudgetItem(val category: String, val spent: Double, val limit: Double)
+
+data class SavingsGoalItem(val title: String, val current: Double, val target: Double, val monthlyRequired: Double)
+
+data class FinanceUiState(
+    val accounts: List<AccountEntity> = emptyList(),
+    val transactions: List<TransactionEntity> = emptyList(),
+    val totalBalanceUzs: Double = 0.0,
+    val monthExpenseUzs: Double = 0.0,
+    val selectedTab: Int = 0, // 0 = Tranzaksiyalar, 1 = Byudjet va Jamg'arma
+    val budgets: List<CategoryBudgetItem> = listOf(
+        CategoryBudgetItem("Oziq-ovqat", 920_000.0, 1_100_000.0),
+        CategoryBudgetItem("Transport", 280_000.0, 450_000.0),
+        CategoryBudgetItem("Taʼlim", 350_000.0, 500_000.0)
+    ),
+    val savingsGoals: List<SavingsGoalItem> = listOf(
+        SavingsGoalItem("Klinika boshlangʻich kapitali", 45_000_000.0, 500_000_000.0, 2_100_000.0),
+        SavingsGoalItem("Zaxira jamgʻarma (6 oylik)", 12_000_000.0, 30_000_000.0, 1_500_000.0)
+    )
+)
+
+sealed interface FinanceIntent {
+    data class SelectTab(val tab: Int) : FinanceIntent
+    data class AddQuickExpense(val note: String, val amount: Double, val isIncome: Boolean = false) : FinanceIntent
+    data class ParseNaturalInput(val rawText: String) : FinanceIntent
+}
+
+class FinanceStore(
+    private val db: PlannerDatabase,
+    private val syncEngine: SyncEngine
+) : MviStore<FinanceUiState, FinanceIntent, Unit>(FinanceUiState()) {
+
+    init {
+        scope.launch {
+            combine(
+                db.financeDao().observeAccounts(),
+                db.financeDao().observeTransactions()
+            ) { accounts, txs ->
+                val balance = accounts.sumOf { it.balance }
+                val expense = txs.filter { it.type == "EXPENSE" }.sumOf { it.amount }
+                state.value.copy(
+                    accounts = accounts,
+                    transactions = txs,
+                    totalBalanceUzs = balance,
+                    monthExpenseUzs = expense
+                )
+            }.collect { setState { it } }
+        }
+    }
+
+    override fun onIntent(intent: FinanceIntent) {
+        when (intent) {
+            is FinanceIntent.SelectTab -> setState { copy(selectedTab = intent.tab) }
+            is FinanceIntent.AddQuickExpense -> scope.launch {
+                recordTransaction(intent.note, intent.amount, if (intent.isIncome) "INCOME" else "EXPENSE")
+            }
+            is FinanceIntent.ParseNaturalInput -> scope.launch {
+                val parsed = parseUzbekFinanceText(intent.rawText)
+                if (parsed != null) {
+                    recordTransaction(intent.rawText.trim(), parsed.first, parsed.second)
+                }
+            }
+        }
+    }
+
+    private suspend fun recordTransaction(note: String, amount: Double, type: String) {
+        if (amount <= 0.0) return
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val accounts = state.value.accounts
+        val account = accounts.firstOrNull() ?: AccountEntity(
+            id = UuidV7.generate(now),
+            name = "Naqd",
+            balance = 0.0,
+            updatedAt = now
+        ).also { db.financeDao().upsertAccount(it) }
+
+        val updatedBalance = if (type == "INCOME") account.balance + amount else account.balance - amount
+        db.financeDao().upsertAccount(account.copy(balance = updatedBalance, updatedAt = now))
+
+        val txId = UuidV7.generate(now)
+        db.financeDao().upsertTransaction(
+            TransactionEntity(
+                id = txId,
+                accountId = account.id,
+                type = type,
+                amount = amount,
+                note = note,
+                occurredAt = now,
+                updatedAt = now
+            )
+        )
+        syncEngine.enqueueChange(
+            UuidV7.generate(now), "transaction", txId, "UPSERT",
+            """{"id":"$txId","type":"$type","amount":$amount,"note":"$note"}""", now
+        )
+    }
+
+    companion object {
+        fun parseUzbekFinanceText(input: String): Pair<Double, String>? {
+            val lower = input.lowercase()
+            val match = Regex("(\\d+(?:[.,]\\d+)?)\\s*(ming|mln|k)?").find(lower) ?: return null
+            var amount = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+            when (match.groupValues[2]) {
+                "ming", "k" -> amount *= 1_000.0
+                "mln" -> amount *= 1_000_000.0
+            }
+            val type = if (lower.contains("maosh") || lower.contains("daromad") || lower.contains("oylik")) "INCOME" else "EXPENSE"
+            return amount to type
+        }
+    }
+}
+
+@Composable
+fun FinanceScreen(store: FinanceStore) {
+    val state by store.state.collectAsState()
+    var quickInput by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Moliya", style = MaterialTheme.typography.headlineLarge)
+            Spacer(Modifier.height(8.dp))
+            SecondaryTabRow(selectedTabIndex = state.selectedTab) {
+                Tab(selected = state.selectedTab == 0, onClick = { store.onIntent(FinanceIntent.SelectTab(0)) }) {
+                    Text("Tranzaksiyalar", modifier = Modifier.padding(10.dp))
+                }
+                Tab(selected = state.selectedTab == 1, onClick = { store.onIntent(FinanceIntent.SelectTab(1)) }) {
+                    Text("Byudjet va Jamgʻarma", modifier = Modifier.padding(10.dp))
+                }
+            }
+        }
+
+        item {
+            UfqNightCard {
+                Text("Umumiy balans", style = MaterialTheme.typography.labelMedium, color = UfqColors.Gold)
+                Spacer(Modifier.height(4.dp))
+                Text(MoneyFormatter.format(state.totalBalanceUzs), style = MaterialTheme.typography.headlineLarge)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Oylik xarajat: ${MoneyFormatter.format(state.monthExpenseUzs)}",
+                    color = UfqColors.Paper.copy(alpha = 0.8f)
+                )
+            }
+        }
+
+        if (state.selectedTab == 0) {
+            item {
+                UfqCard {
+                    Text("Tezkor tabiiy tilda kiritish", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = quickInput,
+                        onValueChange = { quickInput = it },
+                        label = { Text("Masalan: tushlik 45 ming") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    UfqPillButton(
+                        text = "Kiritish",
+                        onClick = {
+                            store.onIntent(FinanceIntent.ParseNaturalInput(quickInput))
+                            quickInput = ""
+                        },
+                        containerColor = UfqColors.Sun,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            item {
+                Text("Soʻnggi tranzaksiyalar", style = MaterialTheme.typography.titleMedium)
+            }
+            items(state.transactions) { tx ->
+                UfqCard {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text(tx.note ?: tx.categoryName, style = MaterialTheme.typography.titleMedium)
+                            Text(tx.categoryName, style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                        }
+                        val prefix = if (tx.type == "INCOME") "+" else "-"
+                        val color = if (tx.type == "INCOME") UfqColors.Teal else UfqColors.Red
+                        Text("$prefix${MoneyFormatter.format(tx.amount, tx.currency)}", color = color, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        } else {
+            item {
+                Text("Oylik byudjetlar", style = MaterialTheme.typography.titleMedium)
+            }
+            items(state.budgets) { b ->
+                val ratio = (b.spent / b.limit).toFloat().coerceIn(0f, 1f)
+                val barColor = when {
+                    ratio >= 1f -> UfqColors.Red
+                    ratio >= 0.8f -> UfqColors.Gold
+                    else -> UfqColors.Teal
+                }
+                UfqCard {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(b.category, style = MaterialTheme.typography.titleMedium)
+                        Text("${(ratio * 100).toInt()}%", color = barColor, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    UfqProgressBar(progress = ratio, color = barColor)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "${MoneyFormatter.format(b.spent)} / ${MoneyFormatter.format(b.limit)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = UfqColors.Ink2
+                    )
+                }
+            }
+            item {
+                Text("Jamgʻarma maqsadlari", style = MaterialTheme.typography.titleMedium)
+            }
+            items(state.savingsGoals) { sg ->
+                val ratio = (sg.current / sg.target).toFloat().coerceIn(0f, 1f)
+                UfqCard {
+                    Text(sg.title, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    UfqProgressBar(progress = ratio, color = UfqColors.Blue)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Oyiga kerak: ${MoneyFormatter.format(sg.monthlyRequired)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = UfqColors.Teal
+                    )
+                }
+            }
+        }
+    }
+}

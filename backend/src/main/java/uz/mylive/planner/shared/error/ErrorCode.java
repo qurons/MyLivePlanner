@@ -1,0 +1,65 @@
+package uz.mylive.planner.shared.error;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * Standard machine-readable error codes localized into uz-Latn, ru, and en.
+ */
+public enum ErrorCode {
+
+    VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+            "Kiritilgan maʼlumotlar notoʻgʻri", "Некорректные входные данные", "Invalid input data"),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
+            "Avtorizatsiya talab qilinadi", "Требуется авторизация", "Authentication required"),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "FORBIDDEN",
+            "Ruxsat yoʻq", "Доступ запрещён", "Access denied"),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "NOT_FOUND",
+            "Maʼlumot topilmadi", "Запись не найдена", "Resource not found"),
+    CONFLICT(HttpStatus.CONFLICT, "CONFLICT",
+            "Maʼlumotlar ziddiyati", "Конфликт данных", "Resource conflict"),
+    OTP_INVALID(HttpStatus.BAD_REQUEST, "OTP_INVALID",
+            "Tasdiqlash kodi notoʻgʻri yoki muddati tugagan", "Код неверный или истёк", "OTP code is invalid or expired"),
+    OTP_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "OTP_RATE_LIMITED",
+            "Juda koʻp soʻrov yuborildi. Birozdan keyin urinib koʻring", "Слишком много запросов", "Too many OTP requests"),
+    TOKEN_REUSE_DETECTED(HttpStatus.UNAUTHORIZED, "TOKEN_REUSE_DETECTED",
+            "Sessiya xavfsizlik sababli yopildi", "Сессия завершена по соображениям безопасности", "Session revoked due to token reuse"),
+    AI_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "AI_LIMIT_REACHED",
+            "AI limiti tugadi", "Лимит AI исчерпан", "AI limit reached"),
+    PLAN_LIMIT_REACHED(HttpStatus.PAYMENT_REQUIRED, "PLAN_LIMIT_REACHED",
+            "Bepul tarif limiti tugadi", "Лимит бесплатного тарифа исчерпан", "Free plan limit reached"),
+    AI_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "AI_CONSENT_REQUIRED",
+            "Moliyaviy maʼlumotlarni AI ga berishga rozilik yoqilmagan", "Требуется согласие на доступ AI к финансам", "AI finance consent required");
+
+    private final HttpStatus status;
+    private final String code;
+    private final String titleUz;
+    private final String titleRu;
+    private final String titleEn;
+
+    ErrorCode(HttpStatus status, String code, String titleUz, String titleRu, String titleEn) {
+        this.status = status;
+        this.code = code;
+        this.titleUz = titleUz;
+        this.titleRu = titleRu;
+        this.titleEn = titleEn;
+    }
+
+    public HttpStatus status() {
+        return status;
+    }
+
+    public String code() {
+        return code;
+    }
+
+    public String localizedTitle(String locale) {
+        if (locale == null) {
+            return titleUz;
+        }
+        return switch (locale.toLowerCase()) {
+            case "ru", "ru-ru" -> titleRu;
+            case "en", "en-us" -> titleEn;
+            default -> titleUz;
+        };
+    }
+}

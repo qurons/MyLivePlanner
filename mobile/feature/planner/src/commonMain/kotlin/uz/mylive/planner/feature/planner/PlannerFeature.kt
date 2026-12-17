@@ -1,0 +1,173 @@
+package uz.mylive.planner.feature.planner
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import uz.mylive.planner.core.common.MviStore
+import uz.mylive.planner.core.database.PlannerDatabase
+import uz.mylive.planner.core.database.TaskEntity
+import uz.mylive.planner.core.designsystem.*
+
+data class PlannerUiState(
+    val tasks: List<TaskEntity> = emptyList(),
+    val q2RatioPercent: Int = 65,
+    val selectedTab: Int = 0, // 0 = Haftalik reja, 1 = Haftalik sharh
+    val lessonNote: String = "",
+    val influenceStep: String = "",
+    val physicalCheck: Boolean = false,
+    val mentalCheck: Boolean = false,
+    val socialCheck: Boolean = false,
+    val spiritualCheck: Boolean = false,
+    val reviewSaved: Boolean = false
+)
+
+sealed interface PlannerIntent {
+    data class SelectTab(val tab: Int) : PlannerIntent
+    data class UpdateReview(
+        val lesson: String? = null,
+        val influence: String? = null,
+        val physical: Boolean? = null,
+        val mental: Boolean? = null,
+        val social: Boolean? = null,
+        val spiritual: Boolean? = null
+    ) : PlannerIntent
+    data object SaveReview : PlannerIntent
+}
+
+class PlannerStore(private val db: PlannerDatabase) : MviStore<PlannerUiState, PlannerIntent, Unit>(PlannerUiState()) {
+    init {
+        scope.launch {
+            db.taskDao().observeAll().collect { tasks ->
+                val active = tasks.filter { it.status != "CANCELLED" }
+                val q2Count = active.count { it.quadrant == "Q2" }
+                val ratio = if (active.isEmpty()) 0 else (q2Count * 100) / active.size
+                setState { copy(tasks = tasks, q2RatioPercent = ratio) }
+            }
+        }
+    }
+
+    override fun onIntent(intent: PlannerIntent) {
+        when (intent) {
+            is PlannerIntent.SelectTab -> setState { copy(selectedTab = intent.tab, reviewSaved = false) }
+            is PlannerIntent.UpdateReview -> setState {
+                copy(
+                    lessonNote = intent.lesson ?: lessonNote,
+                    influenceStep = intent.influence ?: influenceStep,
+                    physicalCheck = intent.physical ?: physicalCheck,
+                    mentalCheck = intent.mental ?: mentalCheck,
+                    socialCheck = intent.social ?: socialCheck,
+                    spiritualCheck = intent.spiritual ?: spiritualCheck,
+                    reviewSaved = false
+                )
+            }
+            PlannerIntent.SaveReview -> setState { copy(reviewSaved = true) }
+        }
+    }
+}
+
+@Composable
+fun PlannerScreen(store: PlannerStore) {
+    val state by store.state.collectAsState()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Rejalashtirish", style = MaterialTheme.typography.headlineLarge)
+            Spacer(Modifier.height(8.dp))
+            SecondaryTabRow(selectedTabIndex = state.selectedTab) {
+                Tab(selected = state.selectedTab == 0, onClick = { store.onIntent(PlannerIntent.SelectTab(0)) }) {
+                    Text("Haftalik reja", modifier = Modifier.padding(12.dp))
+                }
+                Tab(selected = state.selectedTab == 1, onClick = { store.onIntent(PlannerIntent.SelectTab(1)) }) {
+                    Text("Haftalik sharh", modifier = Modifier.padding(12.dp))
+                }
+            }
+        }
+
+        if (state.selectedTab == 0) {
+            item {
+                UfqNightCard {
+                    Text("II kvadrant (muhim, shoshilinch emas)", style = MaterialTheme.typography.labelMedium, color = UfqColors.Gold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("${state.q2RatioPercent}% vaqt ulushi", style = MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.height(8.dp))
+                    UfqProgressBar(progress = state.q2RatioPercent / 100f, color = UfqColors.Teal)
+                }
+            }
+            items(state.tasks) { task ->
+                UfqCard {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(task.title, style = MaterialTheme.typography.titleMedium)
+                        UfqBadge(
+                            text = if (task.isBigRock) "Katta tosh" else task.quadrant,
+                            backgroundColor = if (task.isBigRock) UfqColors.Sun else UfqColors.Blue
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("${task.durationMin} daq · Holat: ${task.status}", style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                }
+            }
+        } else {
+            item {
+                UfqCard {
+                    Text("Xatolar va saboqlar", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = state.lessonNote,
+                        onValueChange = { store.onIntent(PlannerIntent.UpdateReview(lesson = it)) },
+                        label = { Text("Bu haftadan olgan asosiy sabogʻim") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = state.influenceStep,
+                        onValueChange = { store.onIntent(PlannerIntent.UpdateReview(influence = it)) },
+                        label = { Text("Taʼsir doiram: keyingi hafta oʻzgartiradigan 1 qadam") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            item {
+                UfqCard {
+                    Text("Arrani charxlash (4 yoʻnalishli yangilanish)", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    ReviewCheck("Jismoniy (sport, uyqu, ovqat)", state.physicalCheck) {
+                        store.onIntent(PlannerIntent.UpdateReview(physical = it))
+                    }
+                    ReviewCheck("Aqliy (kitob, oʻrganish, reja)", state.mentalCheck) {
+                        store.onIntent(PlannerIntent.UpdateReview(mental = it))
+                    }
+                    ReviewCheck("Ijtimoiy-hissiy (oila, yaqinlar)", state.socialCheck) {
+                        store.onIntent(PlannerIntent.UpdateReview(social = it))
+                    }
+                    ReviewCheck("Maʼnaviy (qadriyat, shukronalik)", state.spiritualCheck) {
+                        store.onIntent(PlannerIntent.UpdateReview(spiritual = it))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    UfqPillButton(
+                        text = if (state.reviewSaved) "Sharh saqlandi ✓" else "Haftalik sharhni saqlash",
+                        onClick = { store.onIntent(PlannerIntent.SaveReview) },
+                        containerColor = UfqColors.Teal,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewCheck(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onToggle)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}

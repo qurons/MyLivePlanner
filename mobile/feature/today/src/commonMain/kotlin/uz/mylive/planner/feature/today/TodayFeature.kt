@@ -1,0 +1,309 @@
+package uz.mylive.planner.feature.today
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import uz.mylive.planner.core.common.MoneyFormatter
+import uz.mylive.planner.core.common.MviStore
+import uz.mylive.planner.core.common.UuidV7
+import uz.mylive.planner.core.database.*
+import uz.mylive.planner.core.designsystem.*
+import uz.mylive.planner.core.sync.SyncEngine
+import uz.mylive.planner.core.sync.SyncStatus
+import uz.mylive.planner.feature.habits.HabitWizardCard
+
+data class TodayUiState(
+    val mitTasks: List<TaskEntity> = emptyList(),
+    val habits: List<HabitEntity> = emptyList(),
+    val goals: List<GoalEntity> = emptyList(),
+    val todayExpense: Double = 45_000.0,
+    val dailySafeSpend: Double = 120_000.0,
+    val syncStatus: SyncStatus = SyncStatus.SYNCED,
+    val pendingOutboxCount: Int = 0,
+    val aiTip: String = "Bugun Q2 (muhim, shoshilinch emas) 1 ta katta toshni soat 09:00 da yakunlang."
+)
+
+sealed interface TodayIntent {
+    data class ToggleTask(val task: TaskEntity) : TodayIntent
+    data class CheckHabit(val habit: HabitEntity) : TodayIntent
+    data class QuickAddTask(val title: String) : TodayIntent
+    data object TriggerSync : TodayIntent
+}
+
+class TodayStore(
+    val db: PlannerDatabase,
+    private val syncEngine: SyncEngine
+) : MviStore<TodayUiState, TodayIntent, Unit>(TodayUiState()) {
+
+    init {
+        scope.launch {
+            combine(
+                db.taskDao().observeAll(),
+                db.habitDao().observeAll(),
+                db.goalDao().observeAll(),
+                syncEngine.status,
+                syncEngine.observePendingCount()
+            ) { tasks, habits, goals, syncStatus, pending ->
+                TodayUiState(
+                    mitTasks = tasks.take(5),
+                    habits = habits,
+                    goals = goals,
+                    syncStatus = syncStatus,
+                    pendingOutboxCount = pending
+                )
+            }.collect { next -> setState { next } }
+        }
+    }
+
+    override fun onIntent(intent: TodayIntent) {
+        scope.launch {
+            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            when (intent) {
+                is TodayIntent.ToggleTask -> {
+                    val nextStatus = if (intent.task.status == "DONE") "TODO" else "DONE"
+                    db.taskDao().updateStatus(intent.task.id, nextStatus, now)
+                    syncEngine.enqueueChange(
+                        UuidV7.generate(now), "task", intent.task.id, "UPSERT",
+                        """{"id":"${intent.task.id}","status":"$nextStatus"}""", now
+                    )
+                }
+                is TodayIntent.CheckHabit -> {
+                    val done = !intent.habit.doneToday
+                    val nextStreak = if (done) intent.habit.streakCurrent + 1 else (intent.habit.streakCurrent - 1).coerceAtLeast(0)
+                    db.habitDao().upsert(
+                        intent.habit.copy(
+                            doneToday = done,
+                            streakCurrent = nextStreak,
+                            streakBest = maxOf(intent.habit.streakBest, nextStreak),
+                            updatedAt = now
+                        )
+                    )
+                }
+                is TodayIntent.QuickAddTask -> {
+                    if (intent.title.isBlank()) return@launch
+                    val id = UuidV7.generate(now)
+                    db.taskDao().upsert(
+                        TaskEntity(id = id, title = intent.title.trim(), isMit = true, updatedAt = now)
+                    )
+                    syncEngine.enqueueChange(
+                        UuidV7.generate(now), "task", id, "UPSERT",
+                        """{"id":"$id","title":"${intent.title.trim()}"}""", now
+                    )
+                }
+                TodayIntent.TriggerSync -> syncEngine.synchronize()
+            }
+        }
+    }
+}
+
+@Composable
+fun TodayScreen(store: TodayStore) {
+    val state by store.state.collectAsState()
+    var showQuickAdd by remember { mutableStateOf(false) }
+    var showHabitWizard by remember { mutableStateOf(false) }
+    var quickTitle by remember { mutableStateOf("") }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showQuickAdd = true },
+                containerColor = UfqColors.Sun,
+                contentColor = Color.White
+            ) {
+                Text("+", style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(vertical = 16.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Bugun", style = MaterialTheme.typography.headlineLarge)
+                        Text("Kun fokusi va tezkor ijro", style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
+                    }
+                    UfqBadge(
+                        text = when (state.syncStatus) {
+                            SyncStatus.SYNCED -> "Sinxronlandi"
+                            SyncStatus.PENDING -> "Kutilmoqda (${state.pendingOutboxCount})"
+                            SyncStatus.SYNCING -> "Sinxronlanmoqda..."
+                            SyncStatus.ERROR -> "Offline"
+                        },
+                        backgroundColor = if (state.syncStatus == SyncStatus.SYNCED) UfqColors.Teal else UfqColors.Gold,
+                        modifier = Modifier.clickable { store.onIntent(TodayIntent.TriggerSync) }
+                    )
+                }
+            }
+
+            item {
+                UfqNightCard {
+                    Text("Kun fokusi (MIT)", style = MaterialTheme.typography.titleMedium, color = UfqColors.Gold)
+                    Spacer(Modifier.height(10.dp))
+                    if (state.mitTasks.isEmpty()) {
+                        Text("Bugun uchun muhim vazifa qoʻshing (+ tugmasi)", color = Color.White.copy(alpha = 0.75f))
+                    } else {
+                        state.mitTasks.forEach { task ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { store.onIntent(TodayIntent.ToggleTask(task)) }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = task.status == "DONE",
+                                    onCheckedChange = { store.onIntent(TodayIntent.ToggleTask(task)) },
+                                    colors = CheckboxDefaults.colors(checkedColor = UfqColors.Teal, uncheckedColor = Color.White)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(task.title, fontWeight = FontWeight.Medium)
+                                    Text("${task.durationMin} daq · ${task.quadrant}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                UfqCard {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Bugungi odatlar", style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { showHabitWizard = true }) {
+                            Text("+ Odat", color = UfqColors.SunDark)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    if (state.habits.isEmpty()) {
+                        Text("Hali odatlar qoʻshilmagan", color = UfqColors.Ink2)
+                    } else {
+                        state.habits.forEach { habit ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { store.onIntent(TodayIntent.CheckHabit(habit)) }
+                                    .padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = habit.doneToday,
+                                        onCheckedChange = { store.onIntent(TodayIntent.CheckHabit(habit)) }
+                                    )
+                                    Column {
+                                        Text(habit.title, fontWeight = FontWeight.Medium)
+                                        habit.minimalVersion?.let {
+                                            Text("2 daq: $it", style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                                        }
+                                    }
+                                }
+                                UfqBadge(text = "${habit.streakCurrent} kun", backgroundColor = UfqColors.Gold, contentColor = UfqColors.Ink)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (state.goals.isNotEmpty()) {
+                item {
+                    Text("Faol maqsadlar", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(state.goals) { goal ->
+                            UfqCard(modifier = Modifier.width(230.dp)) {
+                                Text(goal.level, style = MaterialTheme.typography.labelMedium, color = UfqColors.SunDark)
+                                Spacer(Modifier.height(4.dp))
+                                Text(goal.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                                Spacer(Modifier.height(10.dp))
+                                UfqProgressBar(progress = (goal.progress / 100.0).toFloat())
+                                Spacer(Modifier.height(4.dp))
+                                Text("${goal.progress.toInt()}%", style = MaterialTheme.typography.labelMedium, color = UfqColors.Teal)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                UfqCard {
+                    Text("Bugungi moliya", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("Bugungi xarajat", style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                            Text(MoneyFormatter.format(state.todayExpense), style = MaterialTheme.typography.titleLarge, color = UfqColors.SunDark)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Bugun ruxsat etilgan", style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                            Text(MoneyFormatter.format(state.dailySafeSpend), style = MaterialTheme.typography.titleLarge, color = UfqColors.Teal)
+                        }
+                    }
+                }
+            }
+
+            item {
+                UfqCard(containerColor = UfqColors.Paper) {
+                    Text("AI murabbiy maslahati", style = MaterialTheme.typography.labelMedium, color = UfqColors.SunDark)
+                    Spacer(Modifier.height(4.dp))
+                    Text(state.aiTip, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+
+    if (showQuickAdd) {
+        AlertDialog(
+            onDismissRequest = { showQuickAdd = false },
+            title = { Text("Tezkor vazifa qoʻshish") },
+            text = {
+                OutlinedTextField(
+                    value = quickTitle,
+                    onValueChange = { quickTitle = it },
+                    label = { Text("Vazifa nomi") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.onIntent(TodayIntent.QuickAddTask(quickTitle))
+                    quickTitle = ""
+                    showQuickAdd = false
+                }) { Text("Saqlash") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showQuickAdd = false }) { Text("Bekor") }
+            }
+        )
+    }
+
+    if (showHabitWizard) {
+        AlertDialog(
+            onDismissRequest = { showHabitWizard = false },
+            text = { HabitWizardCard(db = store.db, onCreated = { showHabitWizard = false }) },
+            confirmButton = {
+                TextButton(onClick = { showHabitWizard = false }) { Text("Yopish") }
+            }
+        )
+    }
+}

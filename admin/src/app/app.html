@@ -1,0 +1,67 @@
+<div class="admin-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <div class="brand-title">My Live Planner</div>
+        <div class="brand-sub">Admin panel</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      @for (item of navItems; track item.route) {
+        <a [routerLink]="item.route" routerLinkActive="active" class="nav-item">
+          {{ item.label }}
+        </a>
+      }
+    </nav>
+
+    <div class="admin-footer">
+      <div class="avatar">AK</div>
+      <div>
+        <div class="admin-name">Aziza K.</div>
+        <div class="admin-role">Super admin · 2FA yoqilgan</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <div class="status-pill">
+        <span class="dot" [class.online]="api.backendConnected()"></span>
+        {{ api.backendConnected() ? 'Backend ulangan' : 'Namuna maʼlumotlar (offline preview)' }}
+      </div>
+      <div class="topbar-actions">
+        @if (api.isAuthenticated()) {
+          <button class="chip-btn" (click)="api.logout()">Chiqish</button>
+        } @else {
+          <button class="chip-btn chip-btn--accent" (click)="showLogin.set(true)">Backendga kirish</button>
+        }
+        <button class="chip-btn" (click)="toggleTheme()">
+          {{ api.darkMode() ? 'Yorugʻ mavzu' : 'Qorongʻi mavzu' }}
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+@if (showLogin()) {
+  <div class="modal-backdrop">
+    <div class="ufq-card modal-box">
+      <h3 style="margin-top: 0">Admin kirish</h3>
+      <input class="modal-input" type="email" [(ngModel)]="loginEmail" placeholder="Email" />
+      <input class="modal-input" type="password" [(ngModel)]="loginPassword" placeholder="Parol" />
+      @if (loginError()) {
+        <div class="modal-err">{{ loginError() }}</div>
+      }
+      <div class="modal-actions">
+        <button class="chip-btn" (click)="showLogin.set(false)">Bekor</button>
+        <button class="chip-btn chip-btn--accent" (click)="submitLogin()">Kirish</button>
+      </div>
+    </div>
+  </div>
+}

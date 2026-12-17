@@ -1,0 +1,34 @@
+# IDE & OS
+.DS_Store
+.idea/
+*.iml
+.vscode/
+
+# Gradle & Java
+.gradle/
+build/
+out/
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+
+# Env & secrets
+.env
+*.local.yml
+*.local.properties
+*.jks
+*.keystore
+
+# Logs
+*.log
+
+# Kotlin / Android local
+.kotlin/
+local.properties
+*.apk
+*.aab
+.env.*
+!.env.example
