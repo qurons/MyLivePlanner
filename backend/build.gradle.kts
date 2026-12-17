@@ -52,7 +52,7 @@ dependencies {
 
     // Null-safety & OpenAPI
     implementation("org.jspecify:jspecify:${property("jspecifyVersion")}")
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.0")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0")
 
     // Observability
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
