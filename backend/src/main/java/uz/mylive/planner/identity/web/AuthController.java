@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import uz.mylive.planner.identity.application.IdentityService;
 import uz.mylive.planner.identity.infrastructure.GoogleIdTokenVerifier;
+import uz.mylive.planner.shared.error.ApiException;
 import uz.mylive.planner.shared.error.ErrorCode;
 import uz.mylive.planner.shared.ratelimit.RateLimiter;
 import uz.mylive.planner.shared.security.CurrentUser;
@@ -36,12 +37,22 @@ public class AuthController {
     private final IdentityService identityService;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final RateLimiter rateLimiter;
+    private final boolean otpEnabled;
 
     public AuthController(IdentityService identityService, GoogleIdTokenVerifier googleIdTokenVerifier,
-                          RateLimiter rateLimiter) {
+                          RateLimiter rateLimiter,
+                          @org.springframework.beans.factory.annotation.Value("${app.auth.otp-enabled:false}") boolean otpEnabled) {
         this.identityService = identityService;
         this.googleIdTokenVerifier = googleIdTokenVerifier;
         this.rateLimiter = rateLimiter;
+        this.otpEnabled = otpEnabled;
+    }
+
+    /** Phone login stays off until an SMS provider is connected (planned for a later version). */
+    private void requireOtpEnabled() {
+        if (!otpEnabled) {
+            throw new ApiException(ErrorCode.FEATURE_UNAVAILABLE, "Phone sign-in is not available yet");
+        }
     }
 
     public record OtpRequest(@NotBlank String phone) {}
@@ -75,6 +86,7 @@ public class AuthController {
     @PostMapping("/auth/otp/request")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Map<String, Object> requestOtp(@Valid @RequestBody OtpRequest request, HttpServletRequest http) {
+        requireOtpEnabled();
         rateLimiter.hit("otp-request-ip", http.getRemoteAddr(), OTP_REQUESTS_PER_IP_PER_HOUR, HOUR, ErrorCode.OTP_RATE_LIMITED);
         identityService.requestOtp(request.phone());
         return Map.of("sent", true, "ttlSeconds", 120);
@@ -86,6 +98,7 @@ public class AuthController {
             @RequestHeader(value = "Accept-Language", defaultValue = "uz-Latn") String locale,
             HttpServletRequest http
     ) {
+        requireOtpEnabled();
         rateLimiter.hit("otp-verify-ip", http.getRemoteAddr(), OTP_VERIFIES_PER_IP_PER_HOUR, HOUR, ErrorCode.RATE_LIMITED);
         return identityService.verifyOtp(
                 request.phone(), request.code(), request.platform(), request.deviceName(), locale);

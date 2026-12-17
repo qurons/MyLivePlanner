@@ -13,10 +13,13 @@ import uz.mylive.planner.core.common.MviStore
 import uz.mylive.planner.core.designsystem.*
 import uz.mylive.planner.core.network.PlannerApiClient
 
+/** Platform Google sign-in: returns a Google ID token for the app's web client id. */
+fun interface GoogleIdTokenProvider {
+    suspend fun idToken(): Result<String>
+}
+
 data class OnboardingUiState(
     val step: Int = 0,
-    val phone: String = "+998",
-    val otpCode: String = "",
     val healthScore: Float = 70f,
     val workScore: Float = 65f,
     val playScore: Float = 50f,
@@ -27,8 +30,7 @@ data class OnboardingUiState(
 )
 
 sealed interface AuthIntent {
-    data class PhoneChanged(val phone: String) : AuthIntent
-    data class OtpChanged(val code: String) : AuthIntent
+    data object SignInWithGoogle : AuthIntent
     data class DashboardChanged(val health: Float, val work: Float, val play: Float, val love: Float) : AuthIntent
     data class MissionChanged(val text: String) : AuthIntent
     data object ContinueGuest : AuthIntent
@@ -36,20 +38,35 @@ sealed interface AuthIntent {
     data object FinishOnboarding : AuthIntent
 }
 
-class AuthStore(private val apiClient: PlannerApiClient) : MviStore<OnboardingUiState, AuthIntent, Unit>(OnboardingUiState()) {
+class AuthStore(
+    private val apiClient: PlannerApiClient,
+    private val google: GoogleIdTokenProvider?
+) : MviStore<OnboardingUiState, AuthIntent, Unit>(OnboardingUiState()) {
     override fun onIntent(intent: AuthIntent) {
         when (intent) {
-            is AuthIntent.PhoneChanged -> setState { copy(phone = intent.phone, error = null) }
-            is AuthIntent.OtpChanged -> setState { copy(otpCode = intent.code, error = null) }
+            AuthIntent.SignInWithGoogle -> {
+                if (google == null) {
+                    setState { copy(error = "Google bilan kirish bu qurilmada hali mavjud emas") }
+                    return
+                }
+                setState { copy(isLoading = true, error = null) }
+                scope.launch {
+                    google.idToken()
+                        .mapCatching { apiClient.googleLogin(it) }
+                        .onSuccess { setState { copy(isLoading = false, step = 1) } }
+                        .onFailure { setState { copy(isLoading = false, error = "Google bilan kirib boʻlmadi. Qayta urinib koʻring.") } }
+                }
+            }
             is AuthIntent.DashboardChanged -> setState {
                 copy(healthScore = intent.health, workScore = intent.work, playScore = intent.play, loveScore = intent.love)
             }
             is AuthIntent.MissionChanged -> setState { copy(missionText = intent.text) }
             AuthIntent.ContinueGuest -> {
-                setState { copy(step = 1) }
+                setState { copy(isLoading = true, error = null) }
                 scope.launch {
                     runCatching { apiClient.guestLogin() }
-                        .onSuccess { apiClient.accessToken = it.accessToken }
+                        .onSuccess { setState { copy(isLoading = false, step = 1) } }
+                        .onFailure { setState { copy(isLoading = false, error = "Serverga ulanib boʻlmadi") } }
                 }
             }
             AuthIntent.NextStep -> setState { copy(step = (step + 1).coerceAtMost(2)) }
@@ -97,23 +114,20 @@ fun OnboardingScreen(
         when (state.step) {
             0 -> {
                 UfqCard {
-                    Text("Telefon raqami bilan kirish", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = state.phone,
-                        onValueChange = { store.onIntent(AuthIntent.PhoneChanged(it)) },
-                        label = { Text("Telefon (+998...)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Text("Hisobingizga kiring", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(12.dp))
                     UfqPillButton(
-                        text = "SMS kod olish",
-                        onClick = { store.onIntent(AuthIntent.NextStep) },
+                        text = if (state.isLoading) "Kirilmoqda..." else "Google bilan kirish",
+                        onClick = { if (!state.isLoading) store.onIntent(AuthIntent.SignInWithGoogle) },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    state.error?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
-                        onClick = { store.onIntent(AuthIntent.ContinueGuest) },
+                        onClick = { if (!state.isLoading) store.onIntent(AuthIntent.ContinueGuest) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
                         Text("Mehmon sifatida sinab koʻrish")

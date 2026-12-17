@@ -20,7 +20,10 @@ import uz.mylive.planner.core.common.UuidV7
 import uz.mylive.planner.core.database.*
 import uz.mylive.planner.core.designsystem.UfqColors
 import uz.mylive.planner.core.designsystem.UfqTheme
+import uz.mylive.planner.core.network.InMemoryTokenStore
 import uz.mylive.planner.core.network.PlannerApiClient
+import uz.mylive.planner.core.network.TokenStore
+import uz.mylive.planner.feature.auth.GoogleIdTokenProvider
 import uz.mylive.planner.core.sync.SyncChangeApplier
 import uz.mylive.planner.core.sync.SyncEngine
 import uz.mylive.planner.feature.aicoach.AiCoachScreen
@@ -44,19 +47,24 @@ enum class MainTab(val label: String) {
     AI("AI")
 }
 
-fun initPlannerKoin(db: PlannerDatabase, baseUrl: String = "http://10.0.2.2:8080/api/v1"): KoinApplication {
+fun initPlannerKoin(
+    db: PlannerDatabase,
+    baseUrl: String,
+    tokenStore: TokenStore = InMemoryTokenStore(),
+    google: GoogleIdTokenProvider? = null
+): KoinApplication {
     return startKoin {
         modules(
             module {
                 single { db }
-                single { PlannerApiClient(baseUrl = baseUrl) }
+                single { PlannerApiClient(baseUrl = baseUrl, tokenStore = tokenStore) }
                 single {
                     SyncEngine(
                         db.outboxDao(), db.syncStateDao(), get(), UuidV7.generate(),
                         SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao())
                     )
                 }
-                single { AuthStore(get()) }
+                single { AuthStore(get(), google) }
                 single { TodayStore(get(), get()) }
                 single { PlannerStore(get()) }
                 single { GoalsStore(get(), get()) }
@@ -73,14 +81,15 @@ fun LivePlannerRootApp(
     skipOnboarding: Boolean = false
 ) {
     val db = remember { koin.koin.get<PlannerDatabase>() }
-    var onboarded by remember { mutableStateOf(skipOnboarding) }
+    var onboarded by remember { mutableStateOf(skipOnboarding || koin.koin.get<PlannerApiClient>().isSignedIn) }
     var activeTab by remember { mutableStateOf(MainTab.TODAY) }
     var darkTheme by remember { mutableStateOf(false) }
     var aiFinanceConsent by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        seedDemoDataIfEmpty(db)
+    LaunchedEffect(onboarded) {
+        // Signed-in users get their data from the server instead of demo rows.
+        if (onboarded) runCatching { koin.koin.get<SyncEngine>().synchronize() }
     }
 
     UfqTheme(darkTheme = darkTheme) {
@@ -176,52 +185,4 @@ fun LivePlannerRootApp(
     }
 }
 
-private suspend fun seedDemoDataIfEmpty(db: PlannerDatabase) {
-    if (db.goalDao().observeAll().first().isNotEmpty()) return
-    val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-    val goalId = UuidV7.generate(now)
-    db.goalDao().upsert(
-        GoalEntity(
-            id = goalId,
-            level = "YEARLY",
-            title = "IELTS 7.5 va backend arxitektura chuqurlashtirish",
-            why = "Xalqaro loyihalarda ishlash uchun",
-            progress = 45.0,
-            updatedAt = now
-        )
-    )
-    db.taskDao().upsert(
-        TaskEntity(
-            id = UuidV7.generate(now),
-            goalId = goalId,
-            title = "Listening mock test tahlili",
-            durationMin = 45,
-            quadrant = "Q2",
-            isBigRock = true,
-            isMit = true,
-            updatedAt = now
-        )
-    )
-    db.habitDao().upsert(
-        HabitEntity(
-            id = UuidV7.generate(now),
-            goalId = goalId,
-            title = "Har kuni 20 bet mutolaa",
-            identityStatement = "Men har kuni oʻqiydigan odamman",
-            minimalVersion = "2 bet oʻqish",
-            streakCurrent = 7,
-            streakBest = 14,
-            updatedAt = now
-        )
-    )
-    db.financeDao().upsertAccount(
-        AccountEntity(
-            id = UuidV7.generate(now),
-            type = "CARD",
-            name = "Asosiy karta",
-            currency = "UZS",
-            balance = 2_450_000.0,
-            updatedAt = now
-        )
-    )
-}
+

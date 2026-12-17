@@ -4,7 +4,16 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.get
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.request
+import io.ktor.client.request.url
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -25,6 +34,12 @@ data class AuthTokensDto(
     val isNewUser: Boolean,
     val plan: String
 )
+
+@Serializable
+data class GoogleLoginRequestDto(val idToken: String, val platform: String, val deviceName: String)
+
+@Serializable
+data class GuestLoginRequestDto(val platform: String, val deviceName: String)
 
 @Serializable
 data class SyncItemDto(
@@ -75,9 +90,12 @@ data class AiParseRequestDto(val text: String)
 data class AiSuggestionDto(val id: String, val type: String, val status: String, val payload: JsonObject)
 
 class PlannerApiClient(
-    private val baseUrl: String = "http://10.0.2.2:8080/api/v1",
-    engine: HttpClientEngine? = null
+    private val baseUrl: String,
+    engine: HttpClientEngine? = null,
+    private val tokenStore: TokenStore = InMemoryTokenStore()
 ) {
+    private val refreshMutex = Mutex()
+
     private val jsonConfig = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -93,60 +111,100 @@ class PlannerApiClient(
         }
     }
 
-    var accessToken: String? = null
+    val isSignedIn: Boolean get() = tokenStore.load() != null
+
+    fun signOut() = tokenStore.clear()
+
+    suspend fun googleLogin(idToken: String): AuthTokensDto =
+        signIn("auth/google", GoogleLoginRequestDto(idToken = idToken, platform = platform(), deviceName = "Planner app"))
+
+    suspend fun guestLogin(): AuthTokensDto =
+        signIn("auth/guest", GuestLoginRequestDto(platform = platform(), deviceName = "Planner app"))
 
     suspend fun requestOtp(phone: String) {
         client.post("$baseUrl/auth/otp/request") {
             contentType(ContentType.Application.Json)
             setBody(mapOf("phone" to phone))
-        }
+        }.ensureSuccess()
     }
 
-    suspend fun verifyOtp(phone: String, code: String): AuthTokensDto {
-        return client.post("$baseUrl/auth/otp/verify") {
-            contentType(ContentType.Application.Json)
-            setBody(mapOf("phone" to phone, "code" to code, "platform" to "ANDROID"))
-        }.body()
-    }
+    suspend fun verifyOtp(phone: String, code: String): AuthTokensDto =
+        signIn("auth/otp/verify", mapOf("phone" to phone, "code" to code, "platform" to platform()))
 
-    suspend fun guestLogin(): AuthTokensDto {
-        return client.post("$baseUrl/auth/guest") {
-            contentType(ContentType.Application.Json)
-            setBody(mapOf("platform" to "ANDROID", "deviceName" to "KMP Client"))
-        }.body()
-    }
-
-    suspend fun pushSync(request: SyncPushRequestDto): SyncPushResponseDto {
-        return client.post("$baseUrl/sync/push") {
-            applyAuth()
+    suspend fun pushSync(request: SyncPushRequestDto): SyncPushResponseDto =
+        authed {
+            method = HttpMethod.Post
+            url("$baseUrl/sync/push")
             contentType(ContentType.Application.Json)
             setBody(request)
         }.body()
-    }
 
-    suspend fun pullSync(cursor: Long, limit: Int = 100): SyncPullResponseDto {
-        return client.get("$baseUrl/sync/pull?cursor=$cursor&limit=$limit") {
-            applyAuth()
+    suspend fun pullSync(cursor: Long, limit: Int = 100): SyncPullResponseDto =
+        authed {
+            method = HttpMethod.Get
+            url("$baseUrl/sync/pull?cursor=$cursor&limit=$limit")
         }.body()
-    }
 
-    suspend fun aiChat(message: String, conversationId: String? = null): AiChatResponseDto {
-        return client.post("$baseUrl/ai/chat") {
-            applyAuth()
+    suspend fun aiChat(message: String, conversationId: String? = null): AiChatResponseDto =
+        authed {
+            method = HttpMethod.Post
+            url("$baseUrl/ai/chat")
             contentType(ContentType.Application.Json)
             setBody(AiChatRequestDto(conversationId, message))
         }.body()
-    }
 
-    suspend fun aiParse(text: String): AiSuggestionDto {
-        return client.post("$baseUrl/ai/parse") {
-            applyAuth()
+    suspend fun aiParse(text: String): AiSuggestionDto =
+        authed {
+            method = HttpMethod.Post
+            url("$baseUrl/ai/parse")
             contentType(ContentType.Application.Json)
             setBody(AiParseRequestDto(text))
         }.body()
+
+    private suspend inline fun <reified T : Any> signIn(path: String, body: T): AuthTokensDto {
+        val tokens: AuthTokensDto = client.post("$baseUrl/$path") {
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }.ensureSuccess().body()
+        tokenStore.save(StoredTokens(tokens.accessToken, tokens.refreshToken))
+        return tokens
     }
 
-    private fun io.ktor.client.request.HttpRequestBuilder.applyAuth() {
-        accessToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+    /**
+     * Sends with the stored access token. On 401 the refresh token is rotated once (shared by
+     * concurrent callers) and the request is retried; if refreshing fails the session is cleared.
+     */
+    private suspend fun authed(block: HttpRequestBuilder.() -> Unit): HttpResponse {
+        val sentWith = tokenStore.load() ?: throw SessionExpiredException()
+        val first = client.request { block(); bearer(sentWith.accessToken) }
+        if (first.status != HttpStatusCode.Unauthorized) return first.ensureSuccess()
+        val fresh = refresh(sentWith)
+        return client.request { block(); bearer(fresh.accessToken) }.ensureSuccess()
+    }
+
+    private suspend fun refresh(stale: StoredTokens): StoredTokens = refreshMutex.withLock {
+        val current = tokenStore.load() ?: throw SessionExpiredException()
+        if (current.accessToken != stale.accessToken) return current // another call already refreshed
+        val res = client.post("$baseUrl/auth/refresh") {
+            contentType(ContentType.Application.Json)
+            setBody(mapOf("refreshToken" to current.refreshToken))
+        }
+        if (!res.status.isSuccess()) {
+            tokenStore.clear()
+            throw SessionExpiredException()
+        }
+        val tokens: AuthTokensDto = res.body()
+        StoredTokens(tokens.accessToken, tokens.refreshToken).also { tokenStore.save(it) }
+    }
+
+    private fun HttpRequestBuilder.bearer(token: String) {
+        header(HttpHeaders.Authorization, "Bearer $token")
+    }
+
+    private suspend fun HttpResponse.ensureSuccess(): HttpResponse {
+        if (!status.isSuccess()) throw ApiException(status.value, runCatching { bodyAsText() }.getOrDefault(status.description))
+        return this
     }
 }
+
+internal expect fun platform(): String

@@ -35,7 +35,7 @@ class SyncEngineTest {
                 else -> respond("{}", HttpStatusCode.NotFound)
             }
         }
-        val api = PlannerApiClient(baseUrl = "http://localhost/api/v1", engine = mockEngine)
+        val api = PlannerApiClient(baseUrl = "http://localhost/api/v1", engine = mockEngine, tokenStore = uz.mylive.planner.core.network.InMemoryTokenStore().apply { save(uz.mylive.planner.core.network.StoredTokens("a", "r")) })
         val engine = SyncEngine(
             db.outboxDao(), db.syncStateDao(), api, "dev-1",
             SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao())

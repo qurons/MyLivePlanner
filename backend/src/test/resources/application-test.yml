@@ -25,3 +25,5 @@ app:
     bootstrap-password: test-admin-password-123
   rate-limit:
     store: memory
+  auth:
+    otp-enabled: true

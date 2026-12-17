@@ -66,6 +66,9 @@ app:
     monthly-budget-usd: ${AI_MONTHLY_BUDGET_USD:2000}
     default-heavy-model: claude-sonnet-5-5
     default-light-model: claude-haiku-5-5
+  auth:
+    # Phone (SMS OTP) sign-in. Off until an SMS provider is connected.
+    otp-enabled: ${OTP_ENABLED:false}
   billing:
     google-play:
       package-name: ${GOOGLE_PLAY_PACKAGE_NAME:}

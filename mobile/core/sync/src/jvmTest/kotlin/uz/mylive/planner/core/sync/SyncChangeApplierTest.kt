@@ -99,7 +99,7 @@ class SyncChangeApplierTest {
             }
             respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
         }
-        val api = PlannerApiClient(baseUrl = "http://localhost/api/v1", engine = engine)
+        val api = PlannerApiClient(baseUrl = "http://localhost/api/v1", engine = engine, tokenStore = uz.mylive.planner.core.network.InMemoryTokenStore().apply { save(uz.mylive.planner.core.network.StoredTokens("a", "r")) })
         val sync = SyncEngine(db.outboxDao(), db.syncStateDao(), api, "dev-1", applier(db))
 
         val result = sync.synchronize()
