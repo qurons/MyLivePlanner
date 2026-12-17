@@ -1,37 +1,62 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { App } from './app';
 import { AdminApiService } from './core/admin-api.service';
+import { adminAuthInterceptor } from './core/admin-auth.interceptor';
+import { apiErrorMessage } from './core/api-error';
+import { HttpErrorResponse } from '@angular/common/http';
 
-describe('Admin App & Service', () => {
+describe('Admin app', () => {
+  let http: HttpTestingController;
+  let api: AdminApiService;
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideRouter([])]
+      providers: [
+        provideHttpClient(withInterceptors([adminAuthInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'login', children: [] }])
+      ]
     }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+    api = TestBed.inject(AdminApiService);
   });
 
-  it('should create the admin shell', () => {
-    const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
+  afterEach(() => http.verify());
+
+  it('creates the shell', () => {
+    expect(TestBed.createComponent(App).componentInstance).toBeTruthy();
   });
 
-  it('should update user status and record audit log on block', () => {
-    const api = TestBed.inject(AdminApiService);
-    const initialLogs = api.auditLogs().length;
-    api.toggleUserBlock('u_8f21a', true, 'Test block').subscribe();
-    const updated = api.users().find(u => u.id === 'u_8f21a');
-    expect(updated?.status).toBe('BLOCKED');
-    expect(api.auditLogs().length).toBe(initialLogs + 1);
+  it('sends the cookie and the anti-CSRF header, never a token from storage', () => {
+    api.grantPremium('u1', 30, 'reason').subscribe();
+    const req = http.expectOne('/api/admin/v1/users/u1/premium');
+    expect(req.request.withCredentials).toBe(true);
+    expect(req.request.headers.get('X-Admin-Request')).toBe('1');
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    req.flush({});
   });
 
-  it('should toggle authentication session state cleanly', () => {
-    const api = TestBed.inject(AdminApiService);
-    api.setSessionToken('jwt-demo-token');
-    expect(api.isAuthenticated()).toBe(true);
-    api.logout();
-    expect(api.isAuthenticated()).toBe(false);
+  it('surfaces a failed action instead of pretending it worked', () => {
+    let failed: unknown = null;
+    api.setUserBlocked('u1', true, 'r').subscribe({ error: e => (failed = e) });
+    http.expectOne('/api/admin/v1/users/u1/block')
+      .flush({ detail: 'Foydalanuvchi topilmadi', code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+    expect(failed).toBeTruthy();
+    expect(apiErrorMessage(failed)).toContain('Foydalanuvchi topilmadi');
+  });
+
+  it('ends the session on 401', () => {
+    api.session.set({ id: 'a', email: 'a@b.c', fullName: 'A', mfaEnabled: true, mfaPassed: true });
+    api.dashboardMetrics().subscribe({ error: () => undefined });
+    http.expectOne('/api/admin/v1/dashboard/metrics').flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(api.session()).toBeNull();
+  });
+
+  it('explains a network failure', () => {
+    expect(apiErrorMessage(new HttpErrorResponse({ status: 0 }))).toContain('aloqa');
   });
 });

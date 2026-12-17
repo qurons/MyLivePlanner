@@ -23,6 +23,8 @@ app:
   admin:
     bootstrap-email: admin@test.local
     bootstrap-password: test-admin-password-123
+    jwt-secret: test-only-admin-session-key-that-is-at-least-32-bytes
+    cookie-secure: false
   rate-limit:
     store: memory
   auth:

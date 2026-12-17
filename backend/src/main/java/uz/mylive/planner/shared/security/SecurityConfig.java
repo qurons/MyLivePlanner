@@ -48,13 +48,13 @@ public class SecurityConfig {
                                 "/api/v1/auth/refresh",
                                 "/api/v1/billing/plans",
                                 "/api/v1/billing/webhooks/**",
-                                "/api/admin/v1/auth/login",
                                 "/actuator/health/**",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/fx-rates").permitAll()
-                        .requestMatchers("/api/admin/v1/**").hasRole("ADMIN")
+                        // Admin API has its own chain (admin.security.AdminSecurityConfig); never served here.
+                        .requestMatchers("/api/admin/**").denyAll()
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2

@@ -9,6 +9,9 @@ app:
     jwt:
       secret: ${JWT_SECRET:dev-only-change-this-256-bit-secret-key-for-my-live-planner-2026}
     journal-encryption-key: ${JOURNAL_ENC_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+  admin:
+    jwt-secret: ${ADMIN_JWT_SECRET:dev-only-admin-session-key-change-me-for-my-live-planner-2026}
+    cookie-secure: false
   storage:
     minio-access-key: ${MINIO_ACCESS_KEY:mlp_minio}
     minio-secret-key: ${MINIO_SECRET_KEY:mlp_minio_password}

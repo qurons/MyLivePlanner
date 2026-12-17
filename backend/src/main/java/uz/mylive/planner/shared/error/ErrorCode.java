@@ -31,6 +31,8 @@ public enum ErrorCode {
             "Bepul tarif limiti tugadi", "Лимит бесплатного тарифа исчерпан", "Free plan limit reached"),
     FEATURE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "FEATURE_UNAVAILABLE",
             "Bu imkoniyat hozircha mavjud emas", "Функция временно недоступна", "This feature is not available"),
+    MFA_REQUIRED(HttpStatus.UNAUTHORIZED, "MFA_REQUIRED",
+            "Ikki bosqichli tasdiqlash kodi kerak", "Требуется код двухфакторной аутентификации", "Two-factor code required"),
     PURCHASE_INVALID(HttpStatus.PAYMENT_REQUIRED, "PURCHASE_INVALID",
             "Xarid tasdiqlanmadi", "Покупка не подтверждена", "The purchase could not be verified"),
     AI_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "AI_CONSENT_REQUIRED",

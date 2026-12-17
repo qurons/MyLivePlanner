@@ -1,69 +1,53 @@
-import { Component, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { AdminApiService, SubscriptionSummary } from '../../core/admin-api.service';
+import { apiErrorMessage } from '../../core/api-error';
 
 @Component({
   selector: 'app-billing',
   standalone: true,
-  imports: [CommonModule],
+  imports: [DatePipe],
   template: `
     <div class="page-head">
       <div>
-        <h1>Obunalar va toʻlovlar</h1>
-        <p class="subtitle">Tariflar, Google Play Billing, Click, Payme, Uzum va promo-kodlar</p>
+        <h1>Obunalar</h1>
+        <p class="subtitle">Soʻnggi obunalar (Google Play tomonidan tasdiqlangan)</p>
       </div>
+      <button class="btn" (click)="load()">Yangilash</button>
     </div>
-
-    <div class="grid-3">
-      @for (plan of plans; track plan.code) {
-        <div class="ufq-card">
-          <span class="ufq-badge ufq-badge--sun">{{ plan.code }}</span>
-          <h3 style="margin: 10px 0 4px">{{ plan.name }}</h3>
-          <div style="font-size: 22px; font-weight: 700">{{ plan.price }}</div>
-          <p class="subtitle">{{ plan.note }}</p>
-        </div>
-      }
-    </div>
-
-    <div class="ufq-card" style="margin-top: 16px">
-      <h3>Soʻnggi toʻlovlar</h3>
+    @if (error()) { <div class="error-box" role="alert">{{ error() }}</div> }
+    <div class="ufq-card">
       <table class="data-table">
-        <thead>
-          <tr><th>ID</th><th>Provayder</th><th>Summa</th><th>Holat</th><th>Vaqt</th></tr>
-        </thead>
+        <thead><tr><th>Foydalanuvchi</th><th>Provayder</th><th>Holat</th><th>Davr tugashi</th></tr></thead>
         <tbody>
-          @for (p of payments(); track p.id) {
+          @for (s of subs(); track s.id) {
             <tr>
-              <td>{{ p.id }}</td>
-              <td>{{ p.provider }}</td>
-              <td><strong>{{ p.amount }}</strong></td>
-              <td><span class="ufq-badge" [class.ufq-badge--teal]="p.status === 'PAID'" [class.ufq-badge--red]="p.status !== 'PAID'">{{ p.status }}</span></td>
-              <td class="subtitle">{{ p.time }}</td>
+              <td class="muted">{{ s.userId }}</td>
+              <td>{{ s.provider }}</td>
+              <td><span class="ufq-badge" [class.ufq-badge--teal]="s.status === 'ACTIVE'" [class.ufq-badge--neutral]="s.status !== 'ACTIVE'">{{ s.status }}</span></td>
+              <td class="muted">{{ s.currentPeriodEnd ? (s.currentPeriodEnd | date: 'yyyy-MM-dd HH:mm') : '—' }}</td>
             </tr>
+          } @empty {
+            <tr><td colspan="4" class="empty">{{ loaded() ? 'Hozircha obuna yoʻq' : 'Yuklanmoqda…' }}</td></tr>
           }
         </tbody>
       </table>
     </div>
-  `,
-  styles: [`
-    .page-head { margin-bottom: 16px; }
-    h1 { margin: 0; font-size: 24px; }
-    .subtitle { margin: 4px 0 0; color: var(--mlp-ink-2); font-size: 13px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .data-table th, .data-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--mlp-line); }
-    @media (max-width: 1024px) { .grid-3 { grid-template-columns: 1fr; } }
-  `]
+  `
 })
-export class BillingComponent {
-  readonly plans = [
-    { code: 'FREE', name: 'Bepul', price: '0 soʻm', note: '3 maqsad · 5 odat · 10 AI xabar/kun' },
-    { code: 'PREMIUM_MONTHLY', name: 'Premium Oylik', price: '29 000 soʻm/oy', note: 'Limitsiz modullar · 200 AI xabar/kun' },
-    { code: 'PREMIUM_YEARLY', name: 'Premium Yillik', price: '249 000 soʻm/yil', note: '28% tejash · 7 kunlik bepul sinov' }
-  ];
+export class BillingComponent implements OnInit {
+  private readonly api = inject(AdminApiService);
+  readonly subs = signal<SubscriptionSummary[]>([]);
+  readonly loaded = signal(false);
+  readonly error = signal('');
 
-  readonly payments = signal([
-    { id: 'pay_901', provider: 'GOOGLE_PLAY', amount: '29 000 soʻm', status: 'PAID', time: 'Bugun 11:05' },
-    { id: 'pay_900', provider: 'PAYME', amount: '249 000 soʻm', status: 'PAID', time: 'Bugun 09:50' },
-    { id: 'pay_899', provider: 'CLICK', amount: '29 000 soʻm', status: 'FAILED', time: 'Kecha 21:14' }
-  ]);
+  ngOnInit() { this.load(); }
+
+  load() {
+    this.error.set('');
+    this.api.subscriptions().subscribe({
+      next: s => { this.subs.set(s); this.loaded.set(true); },
+      error: err => { this.loaded.set(true); this.error.set(apiErrorMessage(err)); }
+    });
+  }
 }

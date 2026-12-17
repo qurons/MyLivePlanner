@@ -76,23 +76,6 @@ public class AdminService {
             double aiBudgetUsd
     ) {}
 
-    public String login(String email, String password) {
-        AdminUser admin = adminRepo.findByEmailAndActiveTrue(email)
-                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "Admin hisobi topilmadi"));
-        if (!passwordEncoder.matches(password, admin.getPasswordHash())) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "Email yoki parol notoʻgʻri");
-        }
-        Instant now = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer(props.security().jwt().issuer())
-                .issuedAt(now)
-                .expiresAt(now.plusSeconds(8 * 3600L))
-                .subject(admin.getId().toString())
-                .claim("authorities", List.of("ROLE_ADMIN"))
-                .build();
-        return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
-    }
-
     public DashboardMetrics getDashboardMetrics() {
         AiApi.UsageSummary aiUsage = aiApi.getMonthlyUsageSummary();
         return new DashboardMetrics(
@@ -197,7 +180,7 @@ public class AdminService {
         return billingApi.listRecentSubscriptions();
     }
 
-    private void recordAudit(UUID adminId, String action, String entity, String entityId, String reason,
+    void recordAudit(UUID adminId, String action, String entity, String entityId, String reason,
                              Map<String, Object> afterState, String ip) {
         AuditLog log = new AuditLog();
         log.setAdminId(adminId);

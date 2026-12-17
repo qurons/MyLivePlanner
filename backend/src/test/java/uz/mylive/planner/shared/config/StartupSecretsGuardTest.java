@@ -11,12 +11,26 @@ class StartupSecretsGuardTest {
 
     private static final String STRONG = "f3a9c1e07b8d4a6e9c2b5f1d0e7a3c8b-strong";
 
+    private static final String ADMIN_KEY = "0b7e2c9d4f1a8e6c3b5d7f9a1c2e4b6d-admin";
+
     private static AppProperties props(String jwt, String journal, String adminPassword) {
+        return props(jwt, journal, adminPassword, ADMIN_KEY);
+    }
+
+    private static AppProperties props(String jwt, String journal, String adminPassword, String adminKey) {
         return new AppProperties(
                 new AppProperties.Security(new AppProperties.Security.Jwt(jwt, "iss", 900, 30), journal, null),
                 new AppProperties.Ai(1, "h", "l"),
                 new AppProperties.Storage("http://minio", "b", "", ""),
-                new AppProperties.Admin("a@b.c", adminPassword));
+                new AppProperties.Admin("a@b.c", adminPassword, adminKey, null, null));
+    }
+
+    @Test
+    void adminSessionKeyMustBePrivateAndDifferentFromTheUserKey() {
+        assertThat(StartupSecretsGuard.check(props(STRONG, STRONG, null, null), "db-" + STRONG)).hasSize(1);
+        assertThat(StartupSecretsGuard.check(props(STRONG, STRONG, null, STRONG), "db-" + STRONG)).hasSize(1);
+        assertThat(StartupSecretsGuard.check(props(STRONG, STRONG, null,
+                "dev-only-admin-session-key-change-me-for-my-live-planner-2026"), "db-" + STRONG)).hasSize(1);
     }
 
     @Test

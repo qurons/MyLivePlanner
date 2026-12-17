@@ -1,28 +1,44 @@
-import { Component, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, computed, inject } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
 import { AdminApiService } from './core/admin-api.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
 export class App {
   readonly api = inject(AdminApiService);
-  readonly showLogin = signal(false);
-  readonly loginEmail = signal('');
-  readonly loginPassword = signal('');
-  readonly loginError = signal('');
+  private readonly router = inject(Router);
+
+  private readonly url = toSignal(
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd), map(e => (e as NavigationEnd).urlAfterRedirects)),
+    { initialValue: '' }
+  );
+
+  /** The sidebar shell is only for a signed-in, TOTP-verified admin. */
+  readonly showShell = computed(() => {
+    const s = this.api.session();
+    const u = this.url();
+    return !!s && s.mfaPassed && !u.startsWith('/login') && !u.startsWith('/mfa');
+  });
+
+  readonly initials = computed(() => {
+    const s = this.api.session();
+    const name = s?.fullName || s?.email || '';
+    return name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('');
+  });
 
   readonly navItems = [
     { label: 'Dashboard', route: '/dashboard' },
     { label: 'Foydalanuvchilar', route: '/users' },
-    { label: 'Obunalar va toʻlovlar', route: '/billing' },
+    { label: 'Obunalar', route: '/billing' },
     { label: 'AI boshqaruvi', route: '/ai' },
-    { label: 'Kontent va Murojaatlar', route: '/content' },
+    { label: 'Murojaatlar', route: '/content' },
     { label: 'Tizim va Xavfsizlik', route: '/operations' }
   ];
 
@@ -32,16 +48,7 @@ export class App {
     document.documentElement.setAttribute('data-theme', next ? 'dark' : 'light');
   }
 
-  submitLogin() {
-    this.loginError.set('');
-    this.api.login(this.loginEmail(), this.loginPassword()).subscribe({
-      next: res => {
-        this.api.setSessionToken(res.accessToken);
-        this.showLogin.set(false);
-      },
-      error: () => {
-        this.loginError.set('Backendga ulanib boʻlmadi yoki parol notoʻgʻri');
-      }
-    });
+  signOut() {
+    this.api.logout().subscribe(() => this.router.navigate(['/login']));
   }
 }

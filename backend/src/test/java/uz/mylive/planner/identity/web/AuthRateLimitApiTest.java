@@ -61,12 +61,12 @@ class AuthRateLimitApiTest {
     @Test
     void adminLoginIsLimited() throws Exception {
         for (int i = 0; i < 10; i++) {
-            mvc.perform(post("/api/admin/v1/auth/login").with(from("192.0.2.9"))
+            mvc.perform(post("/api/admin/v1/auth/login").with(from("192.0.2.9")).header("X-Admin-Request", "1")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"email\":\"probe@test.local\",\"password\":\"wrong-password-xx\"}"))
                     .andExpect(status().isUnauthorized());
         }
-        mvc.perform(post("/api/admin/v1/auth/login").with(from("192.0.2.9"))
+        mvc.perform(post("/api/admin/v1/auth/login").with(from("192.0.2.9")).header("X-Admin-Request", "1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"probe@test.local\",\"password\":\"wrong-password-xx\"}"))
                 .andExpect(status().isTooManyRequests());

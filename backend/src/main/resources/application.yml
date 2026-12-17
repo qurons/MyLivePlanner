@@ -78,6 +78,10 @@ app:
     # First Super Admin, created only when no admin exists yet. Both must be set (password >= 12 chars).
     bootstrap-email: ${ADMIN_BOOTSTRAP_EMAIL:}
     bootstrap-password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+    # Admin session tokens use their own key, live in an httpOnly cookie and need TOTP.
+    jwt-secret: ${ADMIN_JWT_SECRET:}
+    require-mfa: ${ADMIN_REQUIRE_MFA:true}
+    cookie-secure: ${ADMIN_COOKIE_SECURE:true}
   storage:
     minio-endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
     minio-bucket: ${MINIO_BUCKET:live-planner-media}

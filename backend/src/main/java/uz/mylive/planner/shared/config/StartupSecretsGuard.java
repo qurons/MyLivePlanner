@@ -21,7 +21,9 @@ public class StartupSecretsGuard {
             "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
             "mlp_dev_password",
             "mlp_minio_password",
-            "test-only-jwt-secret-key-that-is-at-least-32-bytes-long"
+            "test-only-jwt-secret-key-that-is-at-least-32-bytes-long",
+            "dev-only-admin-session-key-change-me-for-my-live-planner-2026",
+            "test-only-admin-session-key-that-is-at-least-32-bytes"
     );
 
     public StartupSecretsGuard(Environment env, AppProperties props) {
@@ -51,6 +53,11 @@ public class StartupSecretsGuard {
         String minio = props.storage() == null ? null : props.storage().minioSecretKey();
         if (minio != null && PUBLIC_DEV_VALUES.contains(minio)) {
             problems.add("MINIO_SECRET_KEY must not be the development value");
+        }
+        String adminJwt = props.admin().jwtSecret();
+        if (adminJwt == null || adminJwt.getBytes(StandardCharsets.UTF_8).length < 32 || PUBLIC_DEV_VALUES.contains(adminJwt)
+                || adminJwt.equals(jwt)) {
+            problems.add("ADMIN_JWT_SECRET must be a private value of at least 32 bytes, different from JWT_SECRET");
         }
         String adminPassword = props.admin().bootstrapPassword();
         if (adminPassword != null && !adminPassword.isBlank() && adminPassword.length() < 12) {

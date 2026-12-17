@@ -300,24 +300,18 @@ class EndToEndApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.type").value("HABIT"));
 
-        // 8. Admin login, dashboard metrics, grant premium & audit log verification
-        MvcResult adminAuth = mockMvc.perform(post("/api/admin/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"email":"admin@test.local","password":"test-admin-password-123"}
-                                """))
-                .andExpect(status().isOk())
-                .andReturn();
-        String adminToken = objectMapper.readTree(adminAuth.getResponse().getContentAsString()).get("accessToken").asString();
+        // 8. Admin login (password + TOTP enrollment, cookie session), dashboard metrics, grant premium & audit log
+        jakarta.servlet.http.Cookie adminSession = uz.mylive.planner.admin.AdminTestLogin
+                .enroll(mockMvc, objectMapper, "admin@test.local", "test-admin-password-123").session();
 
-        mockMvc.perform(get("/api/admin/v1/dashboard/metrics")
-                        .header("Authorization", "Bearer " + adminToken))
+        mockMvc.perform(get("/api/admin/v1/dashboard/metrics").cookie(adminSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeUsers").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
 
         String userId = authJson.get("userId").asString();
         mockMvc.perform(post("/api/admin/v1/users/" + userId + "/premium")
-                        .header("Authorization", "Bearer " + adminToken)
+                        .cookie(adminSession)
+                        .header("X-Admin-Request", "1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"days":30,"reason":"Beta test bonus"}
@@ -325,9 +319,8 @@ class EndToEndApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.plan").value("PREMIUM"));
 
-        mockMvc.perform(get("/api/admin/v1/audit-logs")
-                        .header("Authorization", "Bearer " + adminToken))
+        mockMvc.perform(get("/api/admin/v1/audit-logs").cookie(adminSession))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$[*].action").value(org.hamcrest.Matchers.hasItems("GRANT_PREMIUM", "ADMIN_MFA_ENABLED")));
     }
 }

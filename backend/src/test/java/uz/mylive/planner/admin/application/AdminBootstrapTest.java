@@ -23,7 +23,7 @@ class AdminBootstrapTest {
     private final AdminUserRepository adminRepo = mock(AdminUserRepository.class);
 
     private AdminBootstrap bootstrap(String password) {
-        AppProperties props = new AppProperties(null, null, null, new AppProperties.Admin("root@example.com", password));
+        AppProperties props = new AppProperties(null, null, null, new AppProperties.Admin("root@example.com", password, null, null, null));
         return new AdminBootstrap(mock(AdminRoleRepository.class), adminRepo, mock(FeatureFlagRepository.class), encoder, props);
     }
 

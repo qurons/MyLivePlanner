@@ -10,10 +10,20 @@ public record AppProperties(
         Admin admin
 ) {
     public AppProperties {
-        admin = admin == null ? new Admin(null, null) : admin;
+        admin = admin == null ? new Admin(null, null, null, null, null) : admin;
     }
 
-    public record Admin(String bootstrapEmail, String bootstrapPassword) {
+    /**
+     * @param jwtSecret    HMAC key for admin session tokens, separate from the user token key
+     * @param requireMfa   admins must pass TOTP before any admin action (default true)
+     * @param cookieSecure send the admin session cookie only over HTTPS (default true)
+     */
+    public record Admin(String bootstrapEmail, String bootstrapPassword, String jwtSecret,
+                        Boolean requireMfa, Boolean cookieSecure) {
+        public Admin {
+            requireMfa = requireMfa == null || requireMfa;
+            cookieSecure = cookieSecure == null || cookieSecure;
+        }
     }
 
     public record Security(
