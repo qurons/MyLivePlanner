@@ -85,7 +85,8 @@ public class AiCoachService implements AiApi {
         List<PlanningApi.GoalSummary> goals = planningApi.listActiveGoals(userId);
 
         AiConversation conv = (conversationId != null)
-                ? conversationRepo.findById(conversationId).orElseGet(() -> newConversation(userId, "AI murabbiy"))
+                ? conversationRepo.findByIdAndUserId(conversationId, userId)
+                        .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Suhbat topilmadi"))
                 : newConversation(userId, "AI murabbiy");
 
         AiMessage userMsg = new AiMessage();
@@ -512,8 +513,9 @@ public class AiCoachService implements AiApi {
     }
 
     @Transactional
-    public void recordMessageFeedback(UUID messageId, short feedback) {
+    public void recordMessageFeedback(UUID userId, UUID messageId, short feedback) {
         AiMessage msg = messageRepo.findById(messageId)
+                .filter(m -> conversationRepo.findByIdAndUserId(m.getConversationId(), userId).isPresent())
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Xabar topilmadi"));
         msg.setFeedback(feedback >= 0 ? (short) 1 : (short) -1);
         messageRepo.save(msg);

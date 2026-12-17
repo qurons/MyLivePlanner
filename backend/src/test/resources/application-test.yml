@@ -19,7 +19,7 @@ app:
   security:
     jwt:
       secret: test-only-jwt-secret-key-that-is-at-least-32-bytes-long
-    journal-encryption-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+    journal-encryption-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= # gitleaks:allow public test value
   admin:
     bootstrap-email: admin@test.local
     bootstrap-password: test-admin-password-123

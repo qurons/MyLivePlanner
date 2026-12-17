@@ -136,8 +136,8 @@ public class AiController {
     public record FeedbackRequest(short rating) {}
 
     @PostMapping("/messages/{id}/feedback")
-    public Map<String, Object> feedback(@PathVariable UUID id, @RequestBody FeedbackRequest req) {
-        aiService.recordMessageFeedback(id, req.rating());
+    public Map<String, Object> feedback(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody FeedbackRequest req) {
+        aiService.recordMessageFeedback(CurrentUser.id(jwt), id, req.rating());
         return Map.of("saved", true);
     }
 }
