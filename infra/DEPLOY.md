@@ -1,0 +1,34 @@
+# Deploying to the VPS
+
+Production runs on a shared OVHcloud VPS as its own Docker Compose project, `mylive`.
+Other projects on the same host (microide, fizika, portainer) must not be touched.
+
+| What | Where |
+|---|---|
+| Public URL | https://planner.mosin.uz |
+| App checkout | `/opt/mylive/app` (clone of this repo) |
+| Secrets | `/opt/mylive/.env` (mode 600, never committed) |
+| Compose file | `infra/docker-compose.prod.yml` |
+| Containers | `mylive-postgres`, `mylive-redis`, `mylive-backend`, `mylive-admin` |
+| TLS / routing | The existing microide Caddy (`/opt/microide/infra/Caddyfile`) has a `planner.mosin.uz` block that proxies to `mylive-admin:80`. Only `mylive-admin` joins the shared `infra_microide_internal` network. |
+
+## Deploy the latest `main`
+
+```bash
+ssh mlp-vps 'cd /opt/mylive/app && git pull --ff-only && cd infra && sudo docker compose -f docker-compose.prod.yml --env-file /opt/mylive/.env up -d --build'
+```
+
+## Check
+
+```bash
+ssh mlp-vps 'sudo docker ps --filter name=mylive'
+curl -sS -o /dev/null -w "%{http_code}\n" https://planner.mosin.uz/
+```
+
+## Secrets in `/opt/mylive/.env`
+
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `JOURNAL_ENC_KEY`, `ANTHROPIC_API_KEY` (optional; AI is disabled without it). Names only here; values live on the VPS.
+
+## Caddy note
+
+The microide Caddy container bind-mounts a single file, and the host file has since been replaced, so the container still sees an older copy. Its live config was therefore reloaded from `/tmp/Caddyfile.live` inside the container: the running config plus only the `planner.mosin.uz` block. The host file also contains the same block, so it stays in place when microide restarts Caddy. Do not reload Caddy from the host file without the microide owner's OK: it carries an unapplied microide change.
