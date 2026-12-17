@@ -1,5 +1,6 @@
 package uz.mylive.planner.identity.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
@@ -14,7 +15,11 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import uz.mylive.planner.identity.application.IdentityService;
 import uz.mylive.planner.identity.infrastructure.GoogleIdTokenVerifier;
+import uz.mylive.planner.shared.error.ErrorCode;
+import uz.mylive.planner.shared.ratelimit.RateLimiter;
 import uz.mylive.planner.shared.security.CurrentUser;
+
+import java.time.Duration;
 
 import java.util.Map;
 import java.util.UUID;
@@ -23,12 +28,20 @@ import java.util.UUID;
 @RequestMapping("/api/v1")
 public class AuthController {
 
+    private static final Duration HOUR = Duration.ofHours(1);
+    static final int OTP_REQUESTS_PER_IP_PER_HOUR = 20;
+    static final int OTP_VERIFIES_PER_IP_PER_HOUR = 30;
+    static final int GUESTS_PER_IP_PER_HOUR = 10;
+
     private final IdentityService identityService;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
+    private final RateLimiter rateLimiter;
 
-    public AuthController(IdentityService identityService, GoogleIdTokenVerifier googleIdTokenVerifier) {
+    public AuthController(IdentityService identityService, GoogleIdTokenVerifier googleIdTokenVerifier,
+                          RateLimiter rateLimiter) {
         this.identityService = identityService;
         this.googleIdTokenVerifier = googleIdTokenVerifier;
+        this.rateLimiter = rateLimiter;
     }
 
     public record OtpRequest(@NotBlank String phone) {}
@@ -61,7 +74,8 @@ public class AuthController {
 
     @PostMapping("/auth/otp/request")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public Map<String, Object> requestOtp(@Valid @RequestBody OtpRequest request) {
+    public Map<String, Object> requestOtp(@Valid @RequestBody OtpRequest request, HttpServletRequest http) {
+        rateLimiter.hit("otp-request-ip", http.getRemoteAddr(), OTP_REQUESTS_PER_IP_PER_HOUR, HOUR, ErrorCode.OTP_RATE_LIMITED);
         identityService.requestOtp(request.phone());
         return Map.of("sent", true, "ttlSeconds", 120);
     }
@@ -69,8 +83,10 @@ public class AuthController {
     @PostMapping("/auth/otp/verify")
     public IdentityService.AuthTokens verifyOtp(
             @Valid @RequestBody OtpVerifyRequest request,
-            @RequestHeader(value = "Accept-Language", defaultValue = "uz-Latn") String locale
+            @RequestHeader(value = "Accept-Language", defaultValue = "uz-Latn") String locale,
+            HttpServletRequest http
     ) {
+        rateLimiter.hit("otp-verify-ip", http.getRemoteAddr(), OTP_VERIFIES_PER_IP_PER_HOUR, HOUR, ErrorCode.RATE_LIMITED);
         return identityService.verifyOtp(
                 request.phone(), request.code(), request.platform(), request.deviceName(), locale);
     }
@@ -89,8 +105,10 @@ public class AuthController {
     @PostMapping("/auth/guest")
     public IdentityService.AuthTokens guestLogin(
             @RequestBody(required = false) GuestLoginRequest request,
-            @RequestHeader(value = "Accept-Language", defaultValue = "uz-Latn") String locale
+            @RequestHeader(value = "Accept-Language", defaultValue = "uz-Latn") String locale,
+            HttpServletRequest http
     ) {
+        rateLimiter.hit("guest-ip", http.getRemoteAddr(), GUESTS_PER_IP_PER_HOUR, HOUR, ErrorCode.RATE_LIMITED);
         String platform = request != null ? request.platform() : "ANDROID";
         String deviceName = request != null ? request.deviceName() : "Guest Device";
         return identityService.createGuestSession(platform, deviceName, locale);

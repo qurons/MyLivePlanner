@@ -21,6 +21,8 @@ public enum ErrorCode {
             "Tasdiqlash kodi notoʻgʻri yoki muddati tugagan", "Код неверный или истёк", "OTP code is invalid or expired"),
     OTP_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "OTP_RATE_LIMITED",
             "Juda koʻp soʻrov yuborildi. Birozdan keyin urinib koʻring", "Слишком много запросов", "Too many OTP requests"),
+    RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
+            "Juda koʻp soʻrov yuborildi. Birozdan keyin urinib koʻring", "Слишком много запросов, попробуйте позже", "Too many requests, try again later"),
     TOKEN_REUSE_DETECTED(HttpStatus.UNAUTHORIZED, "TOKEN_REUSE_DETECTED",
             "Sessiya xavfsizlik sababli yopildi", "Сессия завершена по соображениям безопасности", "Session revoked due to token reuse"),
     AI_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "AI_LIMIT_REACHED",

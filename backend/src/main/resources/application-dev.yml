@@ -12,3 +12,5 @@ app:
   storage:
     minio-access-key: ${MINIO_ACCESS_KEY:mlp_minio}
     minio-secret-key: ${MINIO_SECRET_KEY:mlp_minio_password}
+  otp:
+    log-codes: true

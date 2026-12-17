@@ -23,15 +23,21 @@ import java.util.UUID;
 public class AdminController {
 
     private final AdminService adminService;
+    private final uz.mylive.planner.shared.ratelimit.RateLimiter rateLimiter;
 
-    public AdminController(AdminService adminService) {
+    public AdminController(AdminService adminService, uz.mylive.planner.shared.ratelimit.RateLimiter rateLimiter) {
         this.adminService = adminService;
+        this.rateLimiter = rateLimiter;
     }
 
     public record AdminLoginRequest(@NotBlank String email, @NotBlank String password) {}
 
     @PostMapping("/auth/login")
-    public Map<String, String> login(@Valid @RequestBody AdminLoginRequest req) {
+    public Map<String, String> login(@Valid @RequestBody AdminLoginRequest req, jakarta.servlet.http.HttpServletRequest http) {
+        // 10 attempts per 15 minutes per IP and per account, against password guessing.
+        java.time.Duration window = java.time.Duration.ofMinutes(15);
+        rateLimiter.hit("admin-login-ip", http.getRemoteAddr(), 10, window, uz.mylive.planner.shared.error.ErrorCode.RATE_LIMITED);
+        rateLimiter.hit("admin-login-email", req.email().trim().toLowerCase(), 10, window, uz.mylive.planner.shared.error.ErrorCode.RATE_LIMITED);
         return Map.of("accessToken", adminService.login(req.email(), req.password()));
     }
 

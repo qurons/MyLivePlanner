@@ -2,86 +2,94 @@ package uz.mylive.planner.identity.infrastructure;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import uz.mylive.planner.shared.error.ApiException;
 import uz.mylive.planner.shared.error.ErrorCode;
+import uz.mylive.planner.shared.ratelimit.ExpiringStore;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.HexFormat;
 
 /**
- * OTP issuance and verification with rate limiting:
- * 6 digits, 2-minute TTL, max 5 attempts, 1 request/min and 10 requests/day per phone (TZ 15.1).
+ * OTP issuance and verification (TZ 15.1): 6 digits, 2-minute TTL, max 5 attempts,
+ * 1 request/min and 10 requests/day per phone. State lives in the shared store (Valkey),
+ * so limits hold across instances and restarts. Only a hash of the code is stored, and the
+ * code is never logged unless {@code app.otp.log-codes} is on (local development).
  */
 @Component
 public class OtpService {
 
     private static final Logger log = LoggerFactory.getLogger(OtpService.class);
-    private static final Duration OTP_TTL = Duration.ofMinutes(2);
-    private static final Duration COOLDOWN = Duration.ofMinutes(1);
-    private static final int MAX_ATTEMPTS = 5;
-    private static final int MAX_DAILY_REQUESTS = 10;
+    static final Duration OTP_TTL = Duration.ofMinutes(2);
+    static final Duration COOLDOWN = Duration.ofMinutes(1);
+    static final Duration DAY = Duration.ofDays(1);
+    static final int MAX_ATTEMPTS = 5;
+    static final int MAX_DAILY_REQUESTS = 10;
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final Map<String, OtpEntry> entries = new ConcurrentHashMap<>();
-    private final Map<String, DailyCounter> dailyCounters = new ConcurrentHashMap<>();
+    private final ExpiringStore store;
+    private final boolean logCodes;
 
-    public record OtpEntry(String code, Instant issuedAt, Instant expiresAt, int attempts) {
-        OtpEntry incrementAttempts() {
-            return new OtpEntry(code, issuedAt, expiresAt, attempts + 1);
-        }
-    }
-
-    private record DailyCounter(LocalDate day, int count) {
+    public OtpService(ExpiringStore store, @Value("${app.otp.log-codes:false}") boolean logCodes) {
+        this.store = store;
+        this.logCodes = logCodes;
     }
 
     public String requestOtp(String normalizedPhone) {
-        Instant now = Instant.now();
-        OtpEntry existing = entries.get(normalizedPhone);
-        if (existing != null && Duration.between(existing.issuedAt(), now).compareTo(COOLDOWN) < 0) {
-            throw new ApiException(ErrorCode.OTP_RATE_LIMITED, "Kod 1 daqiqada bir marta yuboriladi");
+        if (!store.putIfAbsent("otp:cooldown:" + normalizedPhone, "1", COOLDOWN)) {
+            throw new ApiException(ErrorCode.OTP_RATE_LIMITED, "One code per minute",
+                    java.util.Map.of("retryAfterSeconds", COOLDOWN.toSeconds()));
         }
-
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        DailyCounter counter = dailyCounters.compute(normalizedPhone, (k, v) -> {
-            if (v == null || !v.day().equals(today)) {
-                return new DailyCounter(today, 1);
-            }
-            return new DailyCounter(today, v.count() + 1);
-        });
-        if (counter.count() > MAX_DAILY_REQUESTS) {
-            throw new ApiException(ErrorCode.OTP_RATE_LIMITED, "Kunlik OTP limiti tugadi (maksimal 10 ta)");
+        if (store.increment("otp:daily:" + normalizedPhone, DAY) > MAX_DAILY_REQUESTS) {
+            throw new ApiException(ErrorCode.OTP_RATE_LIMITED, "Daily code limit reached");
         }
 
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
-        entries.put(normalizedPhone, new OtpEntry(code, now, now.plus(OTP_TTL), 0));
-        // Production: dispatch via Eskiz / Play Mobile @HttpExchange SMS client
-        log.info("OTP generated for phone ending {}: [DEV CODE={}]",
-                normalizedPhone.length() >= 4 ? normalizedPhone.substring(normalizedPhone.length() - 4) : "****",
-                code);
+        store.put("otp:code:" + normalizedPhone, hash(normalizedPhone, code), OTP_TTL);
+        store.delete("otp:attempts:" + normalizedPhone);
+        // SMS delivery is not wired yet: production needs an SMS provider client here.
+        if (logCodes) {
+            log.info("[DEV] OTP for phone ending {}: {}", tail(normalizedPhone), code);
+        } else {
+            log.info("OTP issued for phone ending {}", tail(normalizedPhone));
+        }
         return code;
     }
 
     public void verifyOtp(String normalizedPhone, String code) {
-        OtpEntry entry = entries.get(normalizedPhone);
-        Instant now = Instant.now();
-        if (entry == null || now.isAfter(entry.expiresAt())) {
-            entries.remove(normalizedPhone);
-            throw new ApiException(ErrorCode.OTP_INVALID, "Tasdiqlash kodi muddati tugagan yoki topilmadi");
+        String codeKey = "otp:code:" + normalizedPhone;
+        String attemptsKey = "otp:attempts:" + normalizedPhone;
+        String expected = store.get(codeKey).orElse(null);
+        if (expected == null) {
+            throw new ApiException(ErrorCode.OTP_INVALID, "Code expired or not found");
         }
-        if (entry.attempts() >= MAX_ATTEMPTS) {
-            entries.remove(normalizedPhone);
-            throw new ApiException(ErrorCode.OTP_INVALID, "Urinishlar soni tugadi, yangi kod soʻrang");
+        long attempts = store.increment(attemptsKey, OTP_TTL);
+        if (attempts > MAX_ATTEMPTS) {
+            store.delete(codeKey);
+            throw new ApiException(ErrorCode.OTP_INVALID, "Too many attempts, request a new code");
         }
-        if (!entry.code().equals(code)) {
-            entries.put(normalizedPhone, entry.incrementAttempts());
-            throw new ApiException(ErrorCode.OTP_INVALID, "Tasdiqlash kodi notoʻgʻri");
+        String actual = hash(normalizedPhone, code == null ? "" : code);
+        if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8))) {
+            throw new ApiException(ErrorCode.OTP_INVALID, "Wrong code");
         }
-        entries.remove(normalizedPhone);
+        store.delete(codeKey);
+        store.delete(attemptsKey);
+    }
+
+    private static String hash(String phone, String code) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest((phone + ":" + code).getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static String tail(String phone) {
+        return phone.length() >= 4 ? phone.substring(phone.length() - 4) : "****";
     }
 }

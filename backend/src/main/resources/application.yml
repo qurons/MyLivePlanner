@@ -39,6 +39,8 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Trust X-Forwarded-For only from private-network proxies (Caddy -> nginx -> backend), for per-IP limits.
+  forward-headers-strategy: native
 
 management:
   endpoints:
