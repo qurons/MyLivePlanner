@@ -1,0 +1,91 @@
+# Production stack for the shared VPS.
+# Run from /opt/mylive/app/infra:
+#   docker compose -p mylive -f docker-compose.prod.yml --env-file /opt/mylive/.env up -d --build
+#
+# - No host ports are published. Public traffic arrives through the existing
+#   Caddy (microide project) on the external network `infra_microide_internal`,
+#   which reaches only the `admin` container. Admin's nginx proxies /api to backend.
+# - Postgres, Valkey and backend live on the private `mylive_internal` network.
+# - Secrets come from /opt/mylive/.env on the VPS (never committed).
+
+name: mylive
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: mylive-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-live_planner}
+      POSTGRES_USER: ${POSTGRES_USER:-mlp_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: valkey/valkey:8-alpine
+    container_name: mylive-redis
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ../backend
+    image: mylive-backend:latest
+    container_name: mylive-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-live_planner}
+      DB_USERNAME: ${POSTGRES_USER:-mlp_user}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:?set in .env}
+      JOURNAL_ENC_KEY: ${JOURNAL_ENC_KEY:?set in .env}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-disabled}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60.0
+    mem_limit: 1536m
+    networks: [internal]
+
+  admin:
+    build:
+      context: ../admin
+    image: mylive-admin:latest
+    container_name: mylive-admin
+    restart: unless-stopped
+    depends_on:
+      - backend
+    volumes:
+      - ../admin/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+    mem_limit: 128m
+    networks: [internal, edge]
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  internal:
+    name: mylive_internal
+  edge:
+    name: infra_microide_internal
+    external: true
