@@ -42,7 +42,7 @@ class DomainLogicUnitTests {
         AppProperties props = new AppProperties(
                 new AppProperties.Security(new AppProperties.Security.Jwt("secret", "iss", 900, 30), "test-key-32-chars", null),
                 new AppProperties.Ai(2000, "sonnet", "haiku"),
-                new AppProperties.Storage("http://localhost:9000", "b", "k", "s"),
+                new AppProperties.Storage("http://localhost:9000", "b", "k", "s", null),
                 null
         );
         AesGcmEncryptor enc = new AesGcmEncryptor(props);

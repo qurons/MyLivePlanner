@@ -21,7 +21,7 @@ class StartupSecretsGuardTest {
         return new AppProperties(
                 new AppProperties.Security(new AppProperties.Security.Jwt(jwt, "iss", 900, 30), journal, null),
                 new AppProperties.Ai(1, "h", "l"),
-                new AppProperties.Storage("http://minio", "b", "", ""),
+                new AppProperties.Storage("http://minio", "b", "", "", null),
                 new AppProperties.Admin("a@b.c", adminPassword, adminKey, null, null));
     }
 

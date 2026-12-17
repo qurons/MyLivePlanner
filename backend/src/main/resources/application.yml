@@ -87,3 +87,4 @@ app:
     minio-bucket: ${MINIO_BUCKET:live-planner-media}
     minio-access-key: ${MINIO_ACCESS_KEY:}
     minio-secret-key: ${MINIO_SECRET_KEY:}
+    minio-region: ${MINIO_REGION:us-east-1}

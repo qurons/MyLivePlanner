@@ -55,7 +55,16 @@ public record AppProperties(
             String minioEndpoint,
             String minioBucket,
             String minioAccessKey,
-            String minioSecretKey
+            String minioSecretKey,
+            String minioRegion
     ) {
+        public boolean configured() {
+            return minioEndpoint != null && !minioEndpoint.isBlank() && minioBucket != null && !minioBucket.isBlank()
+                    && minioAccessKey != null && !minioAccessKey.isBlank() && minioSecretKey != null && !minioSecretKey.isBlank();
+        }
+
+        public String region() {
+            return minioRegion == null || minioRegion.isBlank() ? "us-east-1" : minioRegion;
+        }
     }
 }
