@@ -9,6 +9,12 @@ import org.springframework.web.client.RestClient;
 import uz.mylive.planner.finance.domain.ExchangeRate;
 import uz.mylive.planner.finance.infrastructure.ExchangeRateRepository;
 
+import uz.mylive.planner.shared.domain.Money;
+
+import uz.mylive.planner.shared.error.ApiException;
+
+import uz.mylive.planner.shared.error.ErrorCode;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -20,6 +26,8 @@ import java.util.Map;
  */
 @Service
 public class FxRateService {
+    // Rates come from the Central Bank of Uzbekistan, which publishes ~75 currencies against UZS each
+    // working day (Tashkent time). A global rate source is planned (audit P1).
 
     private static final Logger log = LoggerFactory.getLogger(FxRateService.class);
     private static final Map<String, BigDecimal> FALLBACK_TO_UZS = Map.of(
@@ -50,7 +58,7 @@ public class FxRateService {
             if (items == null) return;
             LocalDate today = LocalDate.now();
             for (CbuRateDto item : items) {
-                if (!FALLBACK_TO_UZS.containsKey(item.Ccy())) continue;
+                if (item.Ccy() == null || !Money.isSupported(item.Ccy()) || item.Rate() == null) continue;
                 if (rateRepo.findTopByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(item.Ccy(), today)
                         .filter(r -> r.getRateDate().equals(today)).isPresent()) {
                     continue;
@@ -86,6 +94,7 @@ public class FxRateService {
         if ("UZS".equals(currency)) return BigDecimal.ONE;
         return rateRepo.findTopByCurrencyAndRateDateLessThanEqualOrderByRateDateDesc(currency, date)
                 .map(ExchangeRate::getRateToUzs)
-                .orElseGet(() -> FALLBACK_TO_UZS.getOrDefault(currency, BigDecimal.ONE));
+                .or(() -> java.util.Optional.ofNullable(FALLBACK_TO_UZS.get(currency)))
+                .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_ERROR, "No exchange rate for " + currency));
     }
 }

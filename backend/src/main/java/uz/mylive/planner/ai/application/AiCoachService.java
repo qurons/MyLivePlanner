@@ -267,7 +267,7 @@ public class AiCoachService implements AiApi {
                     null,
                     String.valueOf(p.getOrDefault("type", "EXPENSE")),
                     new BigDecimal(String.valueOf(p.get("amount"))),
-                    String.valueOf(p.getOrDefault("currency", "UZS")),
+                    String.valueOf(p.getOrDefault("currency", profileApi.getBaseCurrency(userId))),
                     null,
                     Instant.now(),
                     String.valueOf(p.getOrDefault("note", "")),
@@ -301,8 +301,9 @@ public class AiCoachService implements AiApi {
     }
 
     public UsageQuota getUsageQuota(UUID userId, boolean isPremium) {
-        Instant todayStart = LocalDate.now(ZoneId.of("Asia/Tashkent")).atStartOfDay(ZoneId.of("Asia/Tashkent")).toInstant();
-        Instant monthStart = LocalDate.now(ZoneId.of("Asia/Tashkent")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Tashkent")).toInstant();
+        ZoneId tz = userZone(userId);
+        Instant todayStart = LocalDate.now(tz).atStartOfDay(tz).toInstant();
+        Instant monthStart = LocalDate.now(tz).withDayOfMonth(1).atStartOfDay(tz).toInstant();
         return new UsageQuota(
                 isPremium ? "PREMIUM" : "FREE",
                 usageRepo.countByUserIdAndFeatureAndCreatedAtAfter(userId, "COACH_CHAT", todayStart),
@@ -349,8 +350,18 @@ public class AiCoachService implements AiApi {
         return new PromptView(saved.getId(), saved.getPromptKey(), saved.getLocale(), saved.getVersion(), saved.getModel(), saved.getTrafficPct(), saved.isActive());
     }
 
+    /** Daily and monthly AI limits reset at midnight in the user's own time zone. */
+    ZoneId userZone(UUID userId) {
+        try {
+            String tz = profileApi.getSummary(userId).timezone();
+            return tz == null || tz.isBlank() ? ZoneOffset.UTC : ZoneId.of(tz);
+        } catch (RuntimeException ex) {
+            return ZoneOffset.UTC;
+        }
+    }
+
     private void enforceQuota(UUID userId, boolean isPremium, String feature) {
-        ZoneId tz = ZoneId.of("Asia/Tashkent");
+        ZoneId tz = userZone(userId);
         ZonedDateTime now = ZonedDateTime.now(tz);
         Instant windowStart;
         int limit;

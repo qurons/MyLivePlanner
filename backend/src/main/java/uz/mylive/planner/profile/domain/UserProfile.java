@@ -25,10 +25,10 @@ public class UserProfile extends BaseEntity {
     private String locale = "uz-Latn";
 
     @Column(name = "timezone", nullable = false, length = 64)
-    private String timezone = "Asia/Tashkent";
+    private String timezone = "UTC";
 
     @Column(name = "base_currency", nullable = false, length = 3)
-    private String baseCurrency = "UZS";
+    private String baseCurrency = "USD";
 
     @Column(name = "week_start", nullable = false, length = 16)
     private String weekStart = "MONDAY";

@@ -63,7 +63,8 @@ public class FinanceService implements FinanceApi {
 
     @Transactional
     public Account createAccount(UUID userId, Account.AccountType type, String name, String currency, BigDecimal openingBalance, String last4) {
-        Money opening = Money.of(openingBalance != null ? openingBalance : BigDecimal.ZERO, currency != null ? currency : "UZS");
+        Money opening = Money.of(openingBalance != null ? openingBalance : BigDecimal.ZERO,
+                currency != null ? currency : profileApi.getBaseCurrency(userId));
         Account acc = new Account();
         acc.setUserId(userId);
         acc.setType(type != null ? type : Account.AccountType.CASH);

@@ -197,21 +197,15 @@ public class BillingService implements BillingApi {
 
     @Override
     public BigDecimal calculateMrrUzs() {
-        return BigDecimal.valueOf(countActiveSubscriptions()).multiply(new BigDecimal("29000"));
+        // Monthly-normalised price of each paying subscription, from the plan it is on (plans are priced in UZS).
+        return subRepo.sumMonthlyRevenue(List.of("ACTIVE", "GRACE"), "UZS").setScale(0, java.math.RoundingMode.HALF_UP);
     }
 
     @Override
     @Transactional
     public void grantPromoPremium(UUID userId, int days) {
         Plan plan = planRepo.findByCode("PREMIUM_MONTHLY")
-                .orElseGet(() -> {
-                    Plan p = new Plan();
-                    p.setCode("PREMIUM_MONTHLY");
-                    p.setName("Premium Oylik");
-                    p.setPeriod("MONTHLY");
-                    p.setPrice(new BigDecimal("29000"));
-                    return planRepo.save(p);
-                });
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Plan PREMIUM_MONTHLY is missing"));
         Subscription sub = new Subscription();
         sub.setUserId(userId);
         sub.setPlanId(plan.getId());

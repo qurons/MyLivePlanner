@@ -6,11 +6,18 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Immutable monetary value object with NUMERIC(19,2) precision and supported currency validation.
+ * Immutable monetary value object with NUMERIC(19,2) precision and ISO 4217 currency validation.
  */
 public record Money(BigDecimal amount, String currency) {
 
-    public static final Set<String> SUPPORTED_CURRENCIES = Set.of("UZS", "USD", "RUB", "EUR");
+    /** Every ISO 4217 currency known to the JDK. */
+    public static final Set<String> SUPPORTED_CURRENCIES = java.util.Currency.getAvailableCurrencies().stream()
+            .map(java.util.Currency::getCurrencyCode)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    public static boolean isSupported(String currency) {
+        return currency != null && SUPPORTED_CURRENCIES.contains(currency.trim().toUpperCase());
+    }
 
     public Money {
         Objects.requireNonNull(amount, "amount must not be null");

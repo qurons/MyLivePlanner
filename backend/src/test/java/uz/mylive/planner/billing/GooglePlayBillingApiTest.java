@@ -57,16 +57,6 @@ class GooglePlayBillingApiTest {
     void setup() {
         mvc = MockMvcBuilders.webAppContextSetup(wac).apply(SecurityMockMvcConfigurers.springSecurity()).build();
         when(play.isConfigured()).thenReturn(true);
-        for (String code : new String[]{"FREE", "PREMIUM_MONTHLY", "PREMIUM_YEARLY"}) {
-            if (planRepo.findByCode(code).isEmpty()) {
-                Plan p = new Plan();
-                p.setCode(code);
-                p.setName(code);
-                p.setPeriod(code.endsWith("YEARLY") ? "YEARLY" : "MONTHLY");
-                p.setPrice(BigDecimal.ONE);
-                planRepo.save(p);
-            }
-        }
     }
 
     private record Session(String bearer, UUID userId) {}

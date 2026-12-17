@@ -65,6 +65,9 @@ public class ProfileService implements ProfileApi {
         UserProfile profile = new UserProfile();
         profile.setUserId(event.userId());
         profile.setLocale(locale);
+        LocaleDefaults defaults = LocaleDefaults.from(event.locale());
+        profile.setTimezone(defaults.timezone());
+        profile.setBaseCurrency(defaults.currency());
         profileRepo.save(profile);
 
         List<String> codes = List.of("HEALTH", "FAMILY", "CAREER", "FINANCE", "EDUCATION", "SPIRITUALITY", "HOBBY", "COMMUNITY");
@@ -94,8 +97,21 @@ public class ProfileService implements ProfileApi {
         if (patch.name() != null) p.setName(patch.name().trim());
         if (patch.birthYear() != null) p.setBirthYear(patch.birthYear());
         if (patch.locale() != null) p.setLocale(normalizeLocale(patch.locale()));
-        if (patch.timezone() != null) p.setTimezone(patch.timezone().trim());
-        if (patch.baseCurrency() != null) p.setBaseCurrency(patch.baseCurrency().trim().toUpperCase());
+        if (patch.timezone() != null) {
+            String tz = patch.timezone().trim();
+            try {
+                p.setTimezone(java.time.ZoneId.of(tz).getId());
+            } catch (java.time.DateTimeException ex) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR, "Unknown time zone: " + tz);
+            }
+        }
+        if (patch.baseCurrency() != null) {
+            String currency = patch.baseCurrency().trim().toUpperCase();
+            if (!uz.mylive.planner.shared.domain.Money.isSupported(currency)) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR, "Unknown ISO 4217 currency: " + currency);
+            }
+            p.setBaseCurrency(currency);
+        }
         if (patch.weekStart() != null) p.setWeekStart(patch.weekStart().trim().toUpperCase());
         if (patch.coachStyle() != null) p.setCoachStyle(patch.coachStyle().trim().toUpperCase());
         if (patch.aiFinanceConsent() != null) {
