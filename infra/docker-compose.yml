@@ -77,6 +77,7 @@ services:
       redis:
         condition: service_healthy
     environment:
+      SPRING_PROFILES_ACTIVE: dev
       DB_URL: jdbc:postgresql://postgres:5432/live_planner
       DB_USERNAME: mlp_user
       DB_PASSWORD: mlp_dev_password

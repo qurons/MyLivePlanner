@@ -68,3 +68,8 @@ dependencies {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+// `./gradlew bootRun` uses the dev profile (public dev-only secrets) unless a profile is given.
+tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
+    systemProperty("spring.profiles.active", System.getenv("SPRING_PROFILES_ACTIVE") ?: "dev")
+}

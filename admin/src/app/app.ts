@@ -13,8 +13,8 @@ import { AdminApiService } from './core/admin-api.service';
 export class App {
   readonly api = inject(AdminApiService);
   readonly showLogin = signal(false);
-  readonly loginEmail = signal('admin@myliveplanner.uz');
-  readonly loginPassword = signal('Admin2026!');
+  readonly loginEmail = signal('');
+  readonly loginPassword = signal('');
   readonly loginError = signal('');
 
   readonly navItems = [

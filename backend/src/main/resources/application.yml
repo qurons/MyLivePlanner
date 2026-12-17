@@ -1,3 +1,5 @@
+# Secrets (DB_PASSWORD, JWT_SECRET, JOURNAL_ENC_KEY) have no defaults here: they must come from the
+# environment. For local development run with the `dev` profile (see application-dev.yml).
 spring:
   application:
     name: live-planner-backend
@@ -7,7 +9,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/live_planner}
     username: ${DB_USERNAME:mlp_user}
-    password: ${DB_PASSWORD:mlp_dev_password}
+    password: ${DB_PASSWORD}
   jpa:
     open-in-view: false
     hibernate:
@@ -51,19 +53,23 @@ management:
 app:
   security:
     jwt:
-      secret: ${JWT_SECRET:dev-only-change-this-256-bit-secret-key-for-my-live-planner-2026}
+      secret: ${JWT_SECRET}
       issuer: https://api.myliveplanner.uz
       access-ttl-seconds: 900
       refresh-ttl-days: 30
     # Comma-separated OAuth client IDs (Android, iOS, web) accepted as Google ID token audiences.
     google-client-ids: ${GOOGLE_CLIENT_IDS:}
-    journal-encryption-key: ${JOURNAL_ENC_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    journal-encryption-key: ${JOURNAL_ENC_KEY}
   ai:
     monthly-budget-usd: ${AI_MONTHLY_BUDGET_USD:2000}
     default-heavy-model: claude-sonnet-5-5
     default-light-model: claude-haiku-5-5
+  admin:
+    # First Super Admin, created only when no admin exists yet. Both must be set (password >= 12 chars).
+    bootstrap-email: ${ADMIN_BOOTSTRAP_EMAIL:}
+    bootstrap-password: ${ADMIN_BOOTSTRAP_PASSWORD:}
   storage:
     minio-endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
     minio-bucket: ${MINIO_BUCKET:live-planner-media}
-    minio-access-key: ${MINIO_ACCESS_KEY:mlp_minio}
-    minio-secret-key: ${MINIO_SECRET_KEY:mlp_minio_password}
+    minio-access-key: ${MINIO_ACCESS_KEY:}
+    minio-secret-key: ${MINIO_SECRET_KEY:}

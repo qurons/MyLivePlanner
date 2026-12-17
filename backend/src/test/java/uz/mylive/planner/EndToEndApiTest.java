@@ -295,7 +295,7 @@ class EndToEndApiTest {
         MvcResult adminAuth = mockMvc.perform(post("/api/admin/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"admin@myliveplanner.uz","password":"Admin2026!"}
+                                {"email":"admin@test.local","password":"test-admin-password-123"}
                                 """))
                 .andExpect(status().isOk())
                 .andReturn();

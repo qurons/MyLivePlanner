@@ -6,8 +6,16 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record AppProperties(
         Security security,
         Ai ai,
-        Storage storage
+        Storage storage,
+        Admin admin
 ) {
+    public AppProperties {
+        admin = admin == null ? new Admin(null, null) : admin;
+    }
+
+    public record Admin(String bootstrapEmail, String bootstrapPassword) {
+    }
+
     public record Security(
             Jwt jwt,
             String journalEncryptionKey,

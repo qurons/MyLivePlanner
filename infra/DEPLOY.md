@@ -27,7 +27,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" https://planner.mosin.uz/
 
 ## Secrets in `/opt/mylive/.env`
 
-`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `JOURNAL_ENC_KEY`, `ANTHROPIC_API_KEY` (optional; AI is disabled without it). Names only here; values live on the VPS.
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `JOURNAL_ENC_KEY`, `ANTHROPIC_API_KEY` (optional; AI is disabled without it), `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` (first Super Admin, 12+ characters), `GOOGLE_CLIENT_IDS` (comma-separated OAuth client IDs; Google sign-in answers 503 without them). The backend refuses to start if `JWT_SECRET` is shorter than 32 bytes or any secret is a public dev value. Names only here; values live on the VPS.
 
 ## Caddy note
 

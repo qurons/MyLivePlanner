@@ -22,7 +22,8 @@ cd backend
 ./gradlew bootRun
 ```
 - Swagger UI (dev): `http://localhost:8080/swagger-ui.html`
-- Standart Super Admin (avtomatik seed): `admin@myliveplanner.uz` / `Admin2026!`
+- `bootRun` `dev` profilida ishlaydi (faqat lokal, ochiq dev sirlar). Boshqa profilda `DB_PASSWORD`, `JWT_SECRET`, `JOURNAL_ENC_KEY` muhitdan berilishi shart, aks holda backend ishga tushmaydi.
+- Birinchi Super Admin `ADMIN_BOOTSTRAP_EMAIL` va `ADMIN_BOOTSTRAP_PASSWORD` (12+ belgi) muhit o'zgaruvchilaridan yaratiladi. Standart parol yo'q.
 
 ### 3. Admin panel
 ```bash

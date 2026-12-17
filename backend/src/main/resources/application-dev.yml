@@ -1,0 +1,14 @@
+# Local development only. These values are public (this repo is public) and are rejected
+# at startup unless the `dev` or `test` profile is active (see StartupSecretsGuard).
+spring:
+  datasource:
+    password: ${DB_PASSWORD:mlp_dev_password}
+
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:dev-only-change-this-256-bit-secret-key-for-my-live-planner-2026}
+    journal-encryption-key: ${JOURNAL_ENC_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+  storage:
+    minio-access-key: ${MINIO_ACCESS_KEY:mlp_minio}
+    minio-secret-key: ${MINIO_SECRET_KEY:mlp_minio_password}
