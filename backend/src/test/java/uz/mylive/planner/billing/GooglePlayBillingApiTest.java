@@ -86,7 +86,8 @@ class GooglePlayBillingApiTest {
     @Test
     void verifiedPurchaseGrantsPremiumForTheProductBoughtAndIsAcknowledged() throws Exception {
         Session alice = guest();
-        Instant expiry = Instant.now().plusSeconds(30 * 86400L);
+        // Google reports millisecond precision; Linux clocks have nanoseconds the database would round.
+        Instant expiry = Instant.now().plusSeconds(30 * 86400L).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
         when(play.getSubscription("tok-ok")).thenReturn(active("premium_monthly", expiry));
 
         verifyPurchase(alice, "tok-ok").andExpect(status().isOk());
