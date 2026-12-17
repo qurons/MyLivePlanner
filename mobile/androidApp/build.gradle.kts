@@ -15,10 +15,25 @@ android {
         versionName = "1.0.0"
 
         // OAuth "Web application" client id from Google Cloud; Google sign-in asks for an ID token for it.
-        // Set mlp.googleWebClientId in ~/.gradle/gradle.properties or MLP_GOOGLE_WEB_CLIENT_ID in the env.
+        // The default lives in mobile/gradle.properties (a client id is public, not a secret);
+        // override with -Pmlp.googleWebClientId or MLP_GOOGLE_WEB_CLIENT_ID.
         val googleWebClientId = (project.findProperty("mlp.googleWebClientId") as String?)
             ?: System.getenv("MLP_GOOGLE_WEB_CLIENT_ID") ?: ""
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+    }
+
+    // Release signing comes only from the developer's ~/.gradle/gradle.properties; the keystore and its
+    // passwords never enter the repository. Without them the release build is left unsigned.
+    val releaseStoreFile = project.findProperty("mlp.release.storeFile") as String?
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = project.findProperty("mlp.release.storePassword") as String?
+                keyAlias = project.findProperty("mlp.release.keyAlias") as String?
+                keyPassword = project.findProperty("mlp.release.keyPassword") as String?
+            }
+        }
     }
 
     buildTypes {
@@ -28,6 +43,7 @@ android {
         }
         release {
             buildConfigField("String", "API_BASE_URL", "\"https://planner.mosin.uz/api/v1\"")
+            if (releaseStoreFile != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
