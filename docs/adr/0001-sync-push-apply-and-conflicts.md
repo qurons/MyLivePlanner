@@ -45,7 +45,7 @@ The response is still `{accepted, rejected[{changeId, reason}], serverSeq}`.
 ### Rejection reasons
 
 `MISSING_CHANGE_ID`, `UNKNOWN_ENTITY`, `UNKNOWN_OP`, `MISSING_ENTITY_ID`, `PAYLOAD_TOO_LARGE`,
-`NOT_OWNED`, `INVALID_FIELD`, `MISSING_REFERENCE`, `IMMUTABLE_ENTRY`, `DOMAIN_RULE` (a domain check refused it, with its error `code`). A device drops a rejected item from its
+`NOT_OWNED`, `INVALID_FIELD`, `MISSING_REFERENCE`, `IMMUTABLE_ENTRY`, `DUPLICATE_CHANGE_ID` (another account already used the id), `DOMAIN_RULE` (a domain check refused it, with its error `code`). A device drops a rejected item from its
 outbox (retrying a deterministic rejection cannot succeed) and relies on the pull for the canonical
 state.
 

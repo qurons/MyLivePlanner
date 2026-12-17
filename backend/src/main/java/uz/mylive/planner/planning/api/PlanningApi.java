@@ -7,6 +7,9 @@ import java.util.UUID;
 
 public interface PlanningApi {
 
+    /** True when the goal exists, is not deleted and belongs to the user. */
+    boolean ownsGoal(UUID userId, UUID goalId);
+
     record GoalSummary(UUID id, String level, String title, String status, BigDecimal progress, LocalDate dueDate) {}
 
     record HabitSummary(UUID id, String title, int streakCurrent, int streakBest) {}

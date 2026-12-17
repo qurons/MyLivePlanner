@@ -33,6 +33,7 @@ public class PlanningService implements PlanningApi {
     private final DecisionRepository decisionRepo;
     private final HabitAuditItemRepository auditRepo;
     private final ApplicationEventPublisher events;
+    private final uz.mylive.planner.profile.api.ProfileApi profileApi;
 
     public PlanningService(
             VisionRepository visionRepo,
@@ -47,8 +48,10 @@ public class PlanningService implements PlanningApi {
             ExperimentRepository experimentRepo,
             DecisionRepository decisionRepo,
             HabitAuditItemRepository auditRepo,
-            ApplicationEventPublisher events
+            ApplicationEventPublisher events,
+            uz.mylive.planner.profile.api.ProfileApi profileApi
     ) {
+        this.profileApi = profileApi;
         this.visionRepo = visionRepo;
         this.goalRepo = goalRepo;
         this.checkinRepo = checkinRepo;
@@ -70,6 +73,7 @@ public class PlanningService implements PlanningApi {
 
     @Transactional
     public Vision createVision(UUID userId, UUID areaId, String statement, int horizonYear, String workview, String lifeview) {
+        requireOwnedArea(userId, areaId);
         Vision v = new Vision();
         v.setUserId(userId);
         v.setAreaId(areaId);
@@ -107,6 +111,7 @@ public class PlanningService implements PlanningApi {
 
     @Transactional
     public Goal createGoalEntity(UUID userId, DraftGoalCommand cmd) {
+        requireOwnedGoal(userId, cmd.parentId(), "parentId");
         Goal g = new Goal();
         g.setUserId(userId);
         g.setParentId(cmd.parentId());
@@ -212,6 +217,8 @@ public class PlanningService implements PlanningApi {
 
     @Transactional
     public Task createTaskEntity(UUID userId, TaskInput input) {
+        requireOwnedGoal(userId, input.goalId(), "goalId");
+        requireOwnedRole(userId, input.roleId());
         Task t = new Task();
         t.setUserId(userId);
         t.setGoalId(input.goalId());
@@ -275,6 +282,12 @@ public class PlanningService implements PlanningApi {
 
     @Transactional
     public Habit createHabitEntity(UUID userId, HabitInput input) {
+        requireOwnedGoal(userId, input.goalId(), "goalId");
+        requireOwnedRole(userId, input.roleId());
+        if (input.stackAfterHabitId() != null
+                && habitRepo.findByIdAndUserIdAndDeletedAtIsNull(input.stackAfterHabitId(), userId).isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "stackAfterHabitId: odat topilmadi");
+        }
         Habit h = new Habit();
         h.setUserId(userId);
         h.setGoalId(input.goalId());
@@ -440,6 +453,30 @@ public class PlanningService implements PlanningApi {
                 command.goalId(), null, command.title(), "BUILD", command.identityStatement(),
                 null, command.cuePlace(), null, command.minimalVersion(), null, null, 1, null
         )).getId();
+    }
+
+    @Override
+    public boolean ownsGoal(UUID userId, UUID goalId) {
+        return goalRepo.findByIdAndUserIdAndDeletedAtIsNull(goalId, userId).isPresent();
+    }
+
+    /** A referenced goal must be the caller's own: ids of other users' data are refused. */
+    private void requireOwnedGoal(UUID userId, UUID goalId, String field) {
+        if (goalId != null && !ownsGoal(userId, goalId)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, field + ": maqsad topilmadi");
+        }
+    }
+
+    private void requireOwnedRole(UUID userId, UUID roleId) {
+        if (roleId != null && !profileApi.ownsRole(userId, roleId)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "roleId: rol topilmadi");
+        }
+    }
+
+    private void requireOwnedArea(UUID userId, UUID areaId) {
+        if (areaId != null && !profileApi.ownsLifeArea(userId, areaId)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "areaId: hayot sohasi topilmadi");
+        }
     }
 
     private Goal requireGoal(UUID userId, UUID goalId) {

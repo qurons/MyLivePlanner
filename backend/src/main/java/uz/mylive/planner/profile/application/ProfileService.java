@@ -248,6 +248,16 @@ public class ProfileService implements ProfileApi {
     }
 
     @Override
+    public boolean ownsRole(UUID userId, UUID roleId) {
+        return roleRepo.findById(roleId).filter(r -> userId.equals(r.getUserId()) && !r.isDeleted()).isPresent();
+    }
+
+    @Override
+    public boolean ownsLifeArea(UUID userId, UUID areaId) {
+        return areaRepo.findById(areaId).filter(a -> userId.equals(a.getUserId()) && !a.isDeleted()).isPresent();
+    }
+
+    @Override
     public String getBaseCurrency(UUID userId) {
         return getOrCreateProfile(userId).getBaseCurrency();
     }

@@ -111,7 +111,7 @@ public class SyncService {
                 rejected.add(Map.of("changeId", item.changeId(), "reason", "DOMAIN_RULE", "code", ex.getErrorCode().name()));
             } catch (DataIntegrityViolationException ex) {
                 // A concurrent request delivered the same changeId first.
-                if (processedRepo.existsById(item.changeId())) {
+                if (processedRepo.findById(item.changeId()).filter(p -> userId.equals(p.getUserId())).isPresent()) {
                     accepted.add(item.changeId());
                 } else {
                     rejected.add(Map.of("changeId", item.changeId(), "reason", "INVALID_FIELD"));
@@ -126,8 +126,11 @@ public class SyncService {
     }
 
     private void applyOne(UUID changeId, SyncEntityHandler handler, SyncCommand cmd) {
-        if (processedRepo.existsById(changeId)) {
-            return; // idempotent redelivery
+        Optional<ProcessedChange> seen = processedRepo.findById(changeId);
+        if (seen.isPresent()) {
+            if (cmd.userId().equals(seen.get().getUserId())) return; // idempotent redelivery
+            // Another account used this id first: never treat it as this user's change.
+            throw new SyncRejectedException("DUPLICATE_CHANGE_ID", "changeId already used", false);
         }
         SyncApplyResult result = handler.apply(cmd);
         if (result.outcome() == SyncApplyResult.Outcome.DELETE_WINS) {

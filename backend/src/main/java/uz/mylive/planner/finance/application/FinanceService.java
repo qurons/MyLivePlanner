@@ -37,6 +37,7 @@ public class FinanceService implements FinanceApi {
     private final FxRateService fxService;
     private final ProfileApi profileApi;
     private final ApplicationEventPublisher events;
+    private final uz.mylive.planner.planning.api.PlanningApi planningApi;
 
     public FinanceService(
             AccountRepository accountRepo,
@@ -47,8 +48,10 @@ public class FinanceService implements FinanceApi {
             DebtRepository debtRepo,
             FxRateService fxService,
             ProfileApi profileApi,
-            ApplicationEventPublisher events
+            ApplicationEventPublisher events,
+            uz.mylive.planner.planning.api.PlanningApi planningApi
     ) {
+        this.planningApi = planningApi;
         this.accountRepo = accountRepo;
         this.categoryRepo = categoryRepo;
         this.txRepo = txRepo;
@@ -123,6 +126,12 @@ public class FinanceService implements FinanceApi {
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Hisob topilmadi"));
         if (input.amount() == null || input.amount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Summa 0 dan katta boʻlishi kerak");
+        }
+        requireVisibleCategory(userId, input.categoryId());
+        requireOwnedGoal(userId, input.goalId());
+        if (input.transferAccountId() != null
+                && accountRepo.findByIdAndUserIdAndDeletedAtIsNull(input.transferAccountId(), userId).isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "transferAccountId: hisob topilmadi");
         }
 
         String baseCurrency = profileApi.getBaseCurrency(userId);
@@ -254,6 +263,7 @@ public class FinanceService implements FinanceApi {
 
     @Transactional
     public SavingsGoal createSavingsGoalEntity(UUID userId, DraftSavingsCommand cmd) {
+        requireOwnedGoal(userId, cmd.goalId());
         SavingsGoal sg = new SavingsGoal();
         sg.setUserId(userId);
         sg.setGoalId(cmd.goalId());
@@ -390,6 +400,21 @@ public class FinanceService implements FinanceApi {
                 .map(Transaction::getAmountBase)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** Referenced ids must be the caller's own (or a system category): other users' ids are refused. */
+    private void requireVisibleCategory(UUID userId, UUID categoryId) {
+        if (categoryId == null) return;
+        boolean visible = categoryRepo.findById(categoryId)
+                .filter(c -> !c.isDeleted() && (c.getUserId() == null || userId.equals(c.getUserId())))
+                .isPresent();
+        if (!visible) throw new ApiException(ErrorCode.VALIDATION_ERROR, "categoryId: kategoriya topilmadi");
+    }
+
+    private void requireOwnedGoal(UUID userId, UUID goalId) {
+        if (goalId != null && !planningApi.ownsGoal(userId, goalId)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "goalId: maqsad topilmadi");
+        }
     }
 
     // --- Sync change feed: account and ledger writes reach the user's devices (ADR-0001). ---

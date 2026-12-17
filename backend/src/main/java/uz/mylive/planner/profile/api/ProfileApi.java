@@ -24,4 +24,10 @@ public interface ProfileApi {
     String getBaseCurrency(UUID userId);
 
     boolean hasAiFinanceConsent(UUID userId);
+
+    /** True when the role exists, is not deleted and belongs to the user. */
+    boolean ownsRole(UUID userId, UUID roleId);
+
+    /** True when the life area exists, is not deleted and belongs to the user. */
+    boolean ownsLifeArea(UUID userId, UUID areaId);
 }
