@@ -12,12 +12,15 @@ import uz.mylive.planner.profile.api.ProfileApi;
 import uz.mylive.planner.shared.domain.Money;
 import uz.mylive.planner.shared.error.ApiException;
 import uz.mylive.planner.shared.error.ErrorCode;
+import uz.mylive.planner.shared.sync.SyncableChange;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -63,9 +66,16 @@ public class FinanceService implements FinanceApi {
 
     @Transactional
     public Account createAccount(UUID userId, Account.AccountType type, String name, String currency, BigDecimal openingBalance, String last4) {
+        return createAccountWithId(null, userId, type, name, currency, openingBalance, last4);
+    }
+
+    /** @param id device-generated id for synced creates, or null to generate one */
+    @Transactional
+    Account createAccountWithId(UUID id, UUID userId, Account.AccountType type, String name, String currency, BigDecimal openingBalance, String last4) {
         Money opening = Money.of(openingBalance != null ? openingBalance : BigDecimal.ZERO,
                 currency != null ? currency : profileApi.getBaseCurrency(userId));
         Account acc = new Account();
+        acc.setId(id);
         acc.setUserId(userId);
         acc.setType(type != null ? type : Account.AccountType.CASH);
         acc.setName(name);
@@ -73,7 +83,7 @@ public class FinanceService implements FinanceApi {
         acc.setOpeningBalance(opening.amount());
         acc.setBalance(opening.amount());
         acc.setLast4(last4 != null && last4.length() == 4 ? last4 : null);
-        return accountRepo.save(acc);
+        return saveAccount(acc);
     }
 
     public List<Category> listCategories(UUID userId) {
@@ -103,6 +113,12 @@ public class FinanceService implements FinanceApi {
 
     @Transactional
     public Transaction createTransactionEntity(UUID userId, TransactionInput input) {
+        return createTransactionWithId(null, userId, input);
+    }
+
+    /** @param id device-generated id for synced creates, or null to generate one */
+    @Transactional
+    Transaction createTransactionWithId(UUID id, UUID userId, TransactionInput input) {
         Account account = accountRepo.findByIdAndUserIdAndDeletedAtIsNull(input.accountId(), userId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Hisob topilmadi"));
         if (input.amount() == null || input.amount().compareTo(BigDecimal.ZERO) <= 0) {
@@ -119,6 +135,7 @@ public class FinanceService implements FinanceApi {
         Money baseMoney = amountMoney.convertTo(baseCurrency, fxToBase);
 
         Transaction tx = new Transaction();
+        tx.setId(id);
         tx.setUserId(userId);
         tx.setAccountId(account.getId());
         tx.setType(input.type());
@@ -132,9 +149,9 @@ public class FinanceService implements FinanceApi {
         tx.setGoalId(input.goalId());
         tx.setTransferAccountId(input.transferAccountId());
         tx.setSource(input.source() != null ? input.source() : "MANUAL");
-        Transaction saved = txRepo.save(tx);
+        Transaction saved = saveTransaction(tx);
 
-        applyAccountBalanceChange(userId, account, tx, txDate);
+        applyAccountBalanceChange(userId, account, saved, txDate, 1);
         if (tx.getType() == Transaction.Type.EXPENSE && tx.getCategoryId() != null) {
             checkBudgetThresholds(userId, tx.getCategoryId(), YearMonth.from(txDate).format(MONTH_FMT));
         }
@@ -143,9 +160,25 @@ public class FinanceService implements FinanceApi {
         return saved;
     }
 
-    private void applyAccountBalanceChange(UUID userId, Account account, Transaction tx, LocalDate txDate) {
+    /**
+     * Deletes a ledger entry the append-only way: the entry is soft-deleted and its effect on the
+     * account balances is reversed (ADR-0001).
+     */
+    @Transactional
+    public void deleteTransaction(UUID userId, UUID txId) {
+        Transaction tx = txRepo.findByIdAndUserIdAndDeletedAtIsNull(txId, userId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Tranzaksiya topilmadi"));
+        tx.softDelete();
+        Transaction saved = saveTransaction(tx);
+        accountRepo.findByIdAndUserIdAndDeletedAtIsNull(saved.getAccountId(), userId).ifPresent(account ->
+                applyAccountBalanceChange(userId, account, saved, saved.getOccurredAt().atZone(ZoneOffset.UTC).toLocalDate(), -1));
+    }
+
+    /** @param sign 1 to apply the entry, -1 to reverse it */
+    private void applyAccountBalanceChange(UUID userId, Account account, Transaction tx, LocalDate txDate, int sign) {
         BigDecimal rateToAcc = fxService.rateBetween(tx.getCurrency(), account.getCurrency(), txDate);
-        BigDecimal delta = tx.getAmount().multiply(rateToAcc).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal delta = tx.getAmount().multiply(rateToAcc).setScale(2, RoundingMode.HALF_UP)
+                .multiply(BigDecimal.valueOf(sign));
         switch (tx.getType()) {
             case INCOME -> account.setBalance(account.getBalance().add(delta));
             case EXPENSE -> account.setBalance(account.getBalance().subtract(delta));
@@ -154,13 +187,14 @@ public class FinanceService implements FinanceApi {
                 if (tx.getTransferAccountId() != null) {
                     accountRepo.findByIdAndUserIdAndDeletedAtIsNull(tx.getTransferAccountId(), userId).ifPresent(dest -> {
                         BigDecimal rateToDest = fxService.rateBetween(tx.getCurrency(), dest.getCurrency(), txDate);
-                        dest.setBalance(dest.getBalance().add(tx.getAmount().multiply(rateToDest).setScale(2, RoundingMode.HALF_UP)));
-                        accountRepo.save(dest);
+                        dest.setBalance(dest.getBalance().add(tx.getAmount().multiply(rateToDest).setScale(2, RoundingMode.HALF_UP)
+                                .multiply(BigDecimal.valueOf(sign))));
+                        saveAccount(dest);
                     });
                 }
             }
         }
-        accountRepo.save(account);
+        saveAccount(account);
     }
 
     private void checkBudgetThresholds(UUID userId, UUID categoryId, String periodMonth) {
@@ -356,6 +390,38 @@ public class FinanceService implements FinanceApi {
                 .map(Transaction::getAmountBase)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    // --- Sync change feed: account and ledger writes reach the user's devices (ADR-0001). ---
+
+    Account saveAccount(Account account) {
+        Account saved = accountRepo.save(account);
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("id", saved.getId().toString());
+        p.put("type", saved.getType().name());
+        p.put("name", saved.getName());
+        p.put("currency", saved.getCurrency());
+        p.put("balance", saved.getBalance());
+        p.put("archived", saved.isArchived());
+        events.publishEvent(new SyncableChange(saved.getUserId(), "account", saved.getId(),
+                saved.getDeletedAt() != null ? "DELETE" : "UPSERT", p));
+        return saved;
+    }
+
+    Transaction saveTransaction(Transaction tx) {
+        Transaction saved = txRepo.save(tx);
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("id", saved.getId().toString());
+        p.put("accountId", saved.getAccountId().toString());
+        p.put("type", saved.getType().name());
+        p.put("amount", saved.getAmount());
+        p.put("currency", saved.getCurrency());
+        p.put("categoryId", saved.getCategoryId() == null ? null : saved.getCategoryId().toString());
+        p.put("note", saved.getNote());
+        p.put("occurredAt", saved.getOccurredAt().toEpochMilli());
+        events.publishEvent(new SyncableChange(saved.getUserId(), "transaction", saved.getId(),
+                saved.getDeletedAt() != null ? "DELETE" : "UPSERT", p));
+        return saved;
     }
 
     public record TransactionInput(

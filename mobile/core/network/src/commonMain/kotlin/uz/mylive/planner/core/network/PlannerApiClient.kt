@@ -59,7 +59,15 @@ data class SyncPushRequestDto(
 @Serializable
 data class SyncPushResponseDto(
     val accepted: List<String>,
-    val serverSeq: Long
+    val serverSeq: Long,
+    val rejected: List<SyncRejectionDto> = emptyList()
+)
+
+/** A pushed change the server refused for good (ADR-0001); retrying it cannot succeed. */
+@Serializable
+data class SyncRejectionDto(
+    val changeId: String? = null,
+    val reason: String
 )
 
 @Serializable

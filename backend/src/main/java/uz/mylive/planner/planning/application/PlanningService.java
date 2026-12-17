@@ -447,7 +447,7 @@ public class PlanningService implements PlanningApi {
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Maqsad topilmadi"));
     }
 
-    private void recalculateGoalUpwards(UUID userId, UUID goalId) {
+    void recalculateGoalUpwards(UUID userId, UUID goalId) {
         UUID currentId = goalId;
         Set<UUID> visited = new HashSet<>();
         while (currentId != null && visited.add(currentId)) {
@@ -481,7 +481,7 @@ public class PlanningService implements PlanningApi {
 
     // --- Sync change feed: every write of a synced aggregate also appends to the user's change log. ---
 
-    private Goal saveGoal(Goal goal) {
+    Goal saveGoal(Goal goal) {
         Goal saved = goalRepo.save(goal);
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("id", saved.getId().toString());
@@ -500,12 +500,13 @@ public class PlanningService implements PlanningApi {
         return saved;
     }
 
-    private Task saveTask(Task task) {
+    Task saveTask(Task task) {
         Task saved = taskRepo.save(task);
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("id", saved.getId().toString());
         p.put("goalId", str(saved.getGoalId()));
         p.put("title", saved.getTitle());
+        p.put("notes", saved.getNotes());
         p.put("dueDate", str(saved.getDueDate()));
         p.put("startTime", str(saved.getStartTime()));
         p.put("durationMin", saved.getDurationMin());
@@ -517,7 +518,7 @@ public class PlanningService implements PlanningApi {
         return saved;
     }
 
-    private Habit saveHabit(Habit habit) {
+    Habit saveHabit(Habit habit) {
         Habit saved = habitRepo.save(habit);
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("id", saved.getId().toString());
@@ -531,6 +532,10 @@ public class PlanningService implements PlanningApi {
         p.put("streakBest", saved.getStreakBest());
         publishSync(saved.getUserId(), "habit", saved.getId(), saved.getDeletedAt(), p);
         return saved;
+    }
+
+    void publishTaskCompleted(Task task) {
+        events.publishEvent(new TaskCompletedEvent(task.getUserId(), task.getId(), task.getGoalId()));
     }
 
     private void publishSync(UUID userId, String entity, UUID id, Instant deletedAt, Map<String, Object> payload) {

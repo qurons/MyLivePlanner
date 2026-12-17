@@ -92,7 +92,19 @@ class FinanceStore(
             name = "Naqd",
             balance = 0.0,
             updatedAt = now
-        ).also { db.financeDao().upsertAccount(it) }
+        ).also { created ->
+            db.financeDao().upsertAccount(created)
+            // The server needs the account before it accepts entries for it (ADR-0001).
+            syncEngine.enqueueChange(
+                UuidV7.generate(now), "account", created.id, "UPSERT",
+                buildJsonObject {
+                    put("id", created.id)
+                    put("name", created.name)
+                    put("type", created.type)
+                    put("currency", created.currency)
+                }.toString(), now
+            )
+        }
 
         val updatedBalance = if (type == "INCOME") account.balance + amount else account.balance - amount
         db.financeDao().upsertAccount(account.copy(balance = updatedBalance, updatedAt = now))

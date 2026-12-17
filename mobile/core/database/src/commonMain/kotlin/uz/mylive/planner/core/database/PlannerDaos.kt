@@ -83,7 +83,7 @@ interface FinanceDao {
 
 @Dao
 interface OutboxDao {
-    @Query("SELECT * FROM outbox ORDER BY createdAt ASC LIMIT :limit")
+    @Query("SELECT * FROM outbox ORDER BY createdAt ASC, rowid ASC LIMIT :limit")
     suspend fun pending(limit: Int = 500): List<OutboxEntity>
 
     @Query("SELECT COUNT(*) FROM outbox")

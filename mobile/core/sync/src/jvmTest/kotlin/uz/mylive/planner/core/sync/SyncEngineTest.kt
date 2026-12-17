@@ -52,3 +52,51 @@ class SyncEngineTest {
         db.close()
     }
 }
+
+class SyncEngineRejectionTest {
+
+    @Test
+    fun rejectedChangesLeaveTheOutboxAndAreReported() = runTest {
+        val db = createInMemoryPlannerDatabase()
+        val mockEngine = MockEngine { request ->
+            val path = request.url.encodedPath
+            when {
+                path.endsWith("/sync/push") -> respond(
+                    content = """{"accepted":["chg-ok"],"rejected":[{"changeId":"chg-bad","reason":"IMMUTABLE_ENTRY"}],"serverSeq":7}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                path.endsWith("/sync/pull") -> respond(
+                    content = """{"changes":[],"nextCursor":7}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                else -> respond("{}", HttpStatusCode.NotFound)
+            }
+        }
+        val api = PlannerApiClient(baseUrl = "http://localhost/api/v1", engine = mockEngine, tokenStore = uz.mylive.planner.core.network.InMemoryTokenStore().apply { save(uz.mylive.planner.core.network.StoredTokens("a", "r")) })
+        val engine = SyncEngine(
+            db.outboxDao(), db.syncStateDao(), api, "dev-1",
+            SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao())
+        )
+        engine.enqueueChange("chg-ok", "task", "task-1", "UPSERT", """{"id":"task-1","title":"A"}""", 1000L)
+        engine.enqueueChange("chg-bad", "transaction", "tx-1", "UPSERT", """{"id":"tx-1","amount":5}""", 1000L)
+
+        assertTrue(engine.synchronize().isSuccess)
+        assertEquals(0, engine.observePendingCount().first())
+        assertEquals(listOf(SyncRejection("transaction", "tx-1", "IMMUTABLE_ENTRY")), engine.lastRejected.value)
+        db.close()
+    }
+
+    @Test
+    fun outboxKeepsInsertionOrderWithinTheSameMillisecond() = runTest {
+        val db = createInMemoryPlannerDatabase()
+        val ids = listOf("z-account", "a-transaction", "m-third")
+        ids.forEach { id ->
+            db.outboxDao().enqueue(uz.mylive.planner.core.database.OutboxEntity(
+                changeId = id, entity = "task", entityId = id, op = "UPSERT", payloadJson = "{}", createdAt = 5L))
+        }
+        assertEquals(ids, db.outboxDao().pending(10).map { it.changeId })
+        db.close()
+    }
+}

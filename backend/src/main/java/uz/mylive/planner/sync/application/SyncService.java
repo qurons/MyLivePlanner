@@ -1,12 +1,16 @@
 package uz.mylive.planner.sync.application;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import uz.mylive.planner.shared.error.ApiException;
 import uz.mylive.planner.shared.error.ErrorCode;
-import uz.mylive.planner.shared.sync.SyncableChange;
+import uz.mylive.planner.shared.sync.*;
 import uz.mylive.planner.sync.domain.ConflictLog;
 import uz.mylive.planner.sync.domain.ProcessedChange;
 import uz.mylive.planner.sync.domain.SyncChange;
@@ -29,15 +33,26 @@ public class SyncService {
     private final SyncChangeRepository syncRepo;
     private final ProcessedChangeRepository processedRepo;
     private final ConflictLogRepository conflictRepo;
+    private final Map<String, SyncEntityHandler> handlers = new HashMap<>();
+    private final TransactionTemplate itemTx;
 
     public SyncService(
             SyncChangeRepository syncRepo,
             ProcessedChangeRepository processedRepo,
-            ConflictLogRepository conflictRepo
+            ConflictLogRepository conflictRepo,
+            List<SyncEntityHandler> handlerList,
+            PlatformTransactionManager txManager
     ) {
         this.syncRepo = syncRepo;
         this.processedRepo = processedRepo;
         this.conflictRepo = conflictRepo;
+        for (SyncEntityHandler h : handlerList) {
+            for (String entity : h.entities()) {
+                if (handlers.put(entity, h) != null) throw new IllegalStateException("Two sync handlers for " + entity);
+            }
+        }
+        this.itemTx = new TransactionTemplate(txManager);
+        this.itemTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public record SyncItem(
@@ -52,7 +67,10 @@ public class SyncService {
 
     public record PullResponse(List<SyncChange> changes, long nextCursor) {}
 
-    @Transactional
+    /**
+     * Applies device changes to the domain tables (ADR-0001). Each item commits or rolls back on its
+     * own, together with its idempotency mark, so one bad item never undoes the rest of the batch.
+     */
     public PushResponse push(UUID userId, List<SyncItem> changes) {
         if (changes.size() > MAX_BATCH_SIZE) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Bir paketda maksimal 500 ta oʻzgarish yuboriladi");
@@ -60,79 +78,94 @@ public class SyncService {
 
         List<UUID> accepted = new ArrayList<>();
         List<Map<String, Object>> rejected = new ArrayList<>();
-        long latestSeq = syncRepo.findTopByUserIdOrderByServerSeqDesc(userId)
-                .map(SyncChange::getServerSeq)
-                .orElse(0L);
 
         for (SyncItem item : changes) {
             if (item.changeId() == null) {
                 rejected.add(Map.of("reason", "MISSING_CHANGE_ID"));
                 continue;
             }
-            if (processedRepo.existsById(item.changeId())) {
-                // Idempotent retry: already processed
-                accepted.add(item.changeId());
+            String envelopeError = envelopeError(item);
+            if (envelopeError != null) {
+                rejected.add(Map.of("changeId", item.changeId(), "reason", envelopeError));
                 continue;
             }
-
-            String entity = item.entity() == null ? null : item.entity().trim().toLowerCase();
-            if (entity == null || !SYNCED_ENTITIES.contains(entity)) {
+            String entity = item.entity().trim().toLowerCase();
+            String op = item.op() != null ? item.op().toUpperCase() : "UPSERT";
+            UUID entityId = UUID.fromString(String.valueOf(item.data().get("id")));
+            SyncEntityHandler handler = handlers.get(entity);
+            if (handler == null) {
                 rejected.add(Map.of("changeId", item.changeId(), "reason", "UNKNOWN_ENTITY"));
                 continue;
             }
-            String op = item.op() != null ? item.op().toUpperCase() : "UPSERT";
-            if (!OPS.contains(op)) {
-                rejected.add(Map.of("changeId", item.changeId(), "reason", "UNKNOWN_OP"));
-                continue;
-            }
-            if (item.data() != null && item.data().size() > MAX_PAYLOAD_FIELDS) {
-                rejected.add(Map.of("changeId", item.changeId(), "reason", "PAYLOAD_TOO_LARGE"));
-                continue;
-            }
-            Object rawId = item.data() != null ? item.data().get("id") : null;
-            UUID entityId;
+            SyncCommand command = new SyncCommand(userId, entity, op, entityId, new SyncData(item.data()), item.clientUpdatedAt());
             try {
-                entityId = rawId == null ? null : UUID.fromString(String.valueOf(rawId));
-            } catch (IllegalArgumentException ex) {
-                entityId = null;
-            }
-            if (entityId == null) {
-                rejected.add(Map.of("changeId", item.changeId(), "reason", "MISSING_ENTITY_ID"));
-                continue;
-            }
-
-            // Delete wins over stale edit conflict rule (TZ 11.3)
-            Optional<SyncChange> lastForEntity = syncRepo.findTopByUserIdAndEntityAndEntityIdOrderByServerSeqDesc(
-                    userId, entity, entityId);
-            if (lastForEntity.isPresent() && "DELETE".equals(lastForEntity.get().getOp()) && "UPSERT".equals(op)) {
-                ConflictLog conflict = new ConflictLog();
-                conflict.setUserId(userId);
-                conflict.setEntity(entity);
-                conflict.setEntityId(entityId);
-                conflict.setResolution("DELETE_WINS");
-                conflict.setDetails(Map.of("changeId", item.changeId().toString()));
-                conflictRepo.save(conflict);
-
-                markProcessed(item.changeId(), userId);
+                itemTx.executeWithoutResult(status -> applyOne(item.changeId(), handler, command));
                 accepted.add(item.changeId());
-                continue;
+            } catch (SyncRejectedException ex) {
+                rejected.add(Map.of("changeId", item.changeId(), "reason", ex.reason()));
+                if (ex.republish()) {
+                    itemTx.executeWithoutResult(status -> handler.republish(userId, entity, entityId));
+                }
+            } catch (ApiException ex) {
+                // A domain rule refused the change, e.g. no exchange rate for the currency.
+                rejected.add(Map.of("changeId", item.changeId(), "reason", "DOMAIN_RULE", "code", ex.getErrorCode().name()));
+            } catch (DataIntegrityViolationException ex) {
+                // A concurrent request delivered the same changeId first.
+                if (processedRepo.existsById(item.changeId())) {
+                    accepted.add(item.changeId());
+                } else {
+                    rejected.add(Map.of("changeId", item.changeId(), "reason", "INVALID_FIELD"));
+                }
             }
-
-            SyncChange change = new SyncChange();
-            change.setUserId(userId);
-            change.setEntity(entity);
-            change.setEntityId(entityId);
-            change.setOp(op);
-            change.setPayload(item.data());
-            change.setChangedAt(Instant.now());
-            SyncChange saved = syncRepo.save(change);
-            latestSeq = saved.getServerSeq();
-
-            markProcessed(item.changeId(), userId);
-            accepted.add(item.changeId());
         }
 
+        long latestSeq = syncRepo.findTopByUserIdOrderByServerSeqDesc(userId)
+                .map(SyncChange::getServerSeq)
+                .orElse(0L);
         return new PushResponse(accepted, rejected, latestSeq);
+    }
+
+    private void applyOne(UUID changeId, SyncEntityHandler handler, SyncCommand cmd) {
+        if (processedRepo.existsById(changeId)) {
+            return; // idempotent redelivery
+        }
+        SyncApplyResult result = handler.apply(cmd);
+        if (result.outcome() == SyncApplyResult.Outcome.DELETE_WINS) {
+            logConflict(cmd, "DELETE_WINS", Map.of("changeId", changeId.toString()));
+            handler.republish(cmd.userId(), cmd.entity(), cmd.entityId()); // re-send the tombstone
+        } else if (!result.overwritten().isEmpty()) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("changeId", changeId.toString());
+            details.put("previous", result.overwritten());
+            logConflict(cmd, "LATER_PUSH_WINS", details);
+        }
+        markProcessed(changeId, cmd.userId());
+    }
+
+    private static String envelopeError(SyncItem item) {
+        String entity = item.entity() == null ? null : item.entity().trim().toLowerCase();
+        if (entity == null || !SYNCED_ENTITIES.contains(entity)) return "UNKNOWN_ENTITY";
+        String op = item.op() != null ? item.op().toUpperCase() : "UPSERT";
+        if (!OPS.contains(op)) return "UNKNOWN_OP";
+        if (item.data() != null && item.data().size() > MAX_PAYLOAD_FIELDS) return "PAYLOAD_TOO_LARGE";
+        Object rawId = item.data() != null ? item.data().get("id") : null;
+        if (rawId == null) return "MISSING_ENTITY_ID";
+        try {
+            UUID.fromString(String.valueOf(rawId));
+        } catch (IllegalArgumentException ex) {
+            return "MISSING_ENTITY_ID";
+        }
+        return null;
+    }
+
+    private void logConflict(SyncCommand cmd, String resolution, Map<String, Object> details) {
+        ConflictLog conflict = new ConflictLog();
+        conflict.setUserId(cmd.userId());
+        conflict.setEntity(cmd.entity());
+        conflict.setEntityId(cmd.entityId());
+        conflict.setResolution(resolution);
+        conflict.setDetails(details);
+        conflictRepo.save(conflict);
     }
 
     /** Server-side writes (REST, AI approvals) join the same per-user change feed, in the same transaction. */

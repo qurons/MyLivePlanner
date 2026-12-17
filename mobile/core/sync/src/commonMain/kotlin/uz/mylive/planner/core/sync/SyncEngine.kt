@@ -14,6 +14,8 @@ import uz.mylive.planner.core.network.PlannerApiClient
 import uz.mylive.planner.core.network.SyncItemDto
 import uz.mylive.planner.core.network.SyncPushRequestDto
 
+data class SyncRejection(val entity: String, val entityId: String, val reason: String)
+
 enum class SyncStatus {
     SYNCED,
     PENDING,
@@ -33,6 +35,10 @@ class SyncEngine(
 ) {
     private val _status = MutableStateFlow(SyncStatus.SYNCED)
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
+
+    private val _lastRejected = MutableStateFlow<List<SyncRejection>>(emptyList())
+    /** Changes the server refused in the last push; the local copy is corrected by the next pull. */
+    val lastRejected: StateFlow<List<SyncRejection>> = _lastRejected.asStateFlow()
 
     companion object {
         const val PULL_PAGE_SIZE = 200
@@ -72,6 +78,15 @@ class SyncEngine(
                 if (pushRes.accepted.isNotEmpty()) {
                     outboxDao.deleteByIds(pushRes.accepted)
                 }
+                // A rejection is deterministic: keeping the item would block it and retry forever.
+                val byId = pending.associateBy { it.changeId }
+                val rejected = pushRes.rejected.mapNotNull { r ->
+                    val item = r.changeId?.let(byId::get) ?: return@mapNotNull null
+                    SyncRejection(item.entity, item.entityId, r.reason)
+                }
+                val rejectedIds = pushRes.rejected.mapNotNull { it.changeId }.filter { it in byId }
+                if (rejectedIds.isNotEmpty()) outboxDao.deleteByIds(rejectedIds)
+                _lastRejected.value = rejected
             }
 
             // Pull pages until caught up. Each page is applied to the local database before its cursor

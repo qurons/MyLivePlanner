@@ -229,12 +229,13 @@ class EndToEndApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accepted[0]").value(staleEditChangeId.toString()));
 
-        // Pull after the pushed change should show only the DELETE (stale edit resolved via DELETE_WINS)
+        // After the pushed change the feed carries only tombstones: the delete, then the tombstone
+        // re-published when the stale edit lost (DELETE_WINS, ADR-0001). The edit never resurrects the task.
         mockMvc.perform(get("/api/v1/sync/pull?cursor=" + pushedSeq + "&limit=50")
                         .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.changes.length()").value(1))
-                .andExpect(jsonPath("$.changes[0].op").value("DELETE"));
+                .andExpect(jsonPath("$.changes.length()").value(2))
+                .andExpect(jsonPath("$.changes[*].op").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("DELETE"))));
 
         // 6. Refresh token rotation & replay detection
         MvcResult refreshRes = mockMvc.perform(post("/api/v1/auth/refresh")
