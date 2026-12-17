@@ -27,7 +27,9 @@ curl -sS -o /dev/null -w "%{http_code}\n" https://planner.mosin.uz/
 
 ## Secrets in `/opt/mylive/.env`
 
-`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `JOURNAL_ENC_KEY`, `ANTHROPIC_API_KEY` (optional; AI is disabled without it), `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` (first Super Admin, 12+ characters), `GOOGLE_CLIENT_IDS` (comma-separated OAuth client IDs; Google sign-in answers 503 without them). The backend refuses to start if `JWT_SECRET` is shorter than 32 bytes or any secret is a public dev value. Names only here; values live on the VPS.
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `JOURNAL_ENC_KEY`, `ANTHROPIC_API_KEY` (optional; AI is disabled without it), `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` (first Super Admin, 12+ characters), `GOOGLE_CLIENT_IDS` (comma-separated OAuth client IDs; Google sign-in answers 503 without them). The backend refuses to start if `JWT_SECRET` is shorter than 32 bytes or any secret is a public dev value. Google Play billing (all optional; purchase verification answers 503 until set): `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64` (base64 of a service account key with Play Console access to subscriptions), `GOOGLE_PLAY_NOTIFICATION_TOKEN` (random value; the Pub/Sub push URL is `https://planner.mosin.uz/api/v1/billing/webhooks/google-play?token=<value>`). Play product ids must equal plan codes case-insensitively (`premium_monthly`, `premium_yearly`).
+
+Names only here; values live on the VPS.
 
 ## Caddy note
 

@@ -31,6 +31,8 @@ public enum ErrorCode {
             "Bepul tarif limiti tugadi", "Лимит бесплатного тарифа исчерпан", "Free plan limit reached"),
     FEATURE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "FEATURE_UNAVAILABLE",
             "Bu imkoniyat hozircha mavjud emas", "Функция временно недоступна", "This feature is not available"),
+    PURCHASE_INVALID(HttpStatus.PAYMENT_REQUIRED, "PURCHASE_INVALID",
+            "Xarid tasdiqlanmadi", "Покупка не подтверждена", "The purchase could not be verified"),
     AI_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "AI_CONSENT_REQUIRED",
             "Moliyaviy maʼlumotlarni AI ga berishga rozilik yoqilmagan", "Требуется согласие на доступ AI к финансам", "AI finance consent required");
 

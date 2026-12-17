@@ -28,17 +28,19 @@ public class BillingController {
         return billingService.listPlans();
     }
 
-    public record GoogleVerifyRequest(@NotBlank String planCode, @NotBlank String purchaseToken) {}
+    /** planCode is accepted for older clients but ignored: the plan comes from the verified purchase. */
+    public record GoogleVerifyRequest(String planCode, @NotBlank String purchaseToken) {}
 
     @PostMapping("/google/verify")
     public Subscription verifyGooglePlay(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody GoogleVerifyRequest req) {
-        int days = req.planCode().contains("YEAR") ? 365 : 30;
-        return billingService.activateSubscription(CurrentUser.id(jwt), req.planCode(), "GOOGLE_PLAY", req.purchaseToken(), days);
+        return billingService.verifyGooglePlayPurchase(CurrentUser.id(jwt), req.purchaseToken());
     }
 
-    @PostMapping("/webhooks/{provider}")
-    public Map<String, Object> paymentWebhook(@PathVariable String provider, @RequestBody Map<String, Object> payload) {
-        // Production: verify provider HMAC / basic auth signature & IP allowlist (TZ 14.1)
-        return Map.of("received", true, "provider", provider.toUpperCase());
+    /** Google Play real-time developer notifications (Pub/Sub push). Other providers are not supported yet. */
+    @PostMapping("/webhooks/google-play")
+    public Map<String, Object> googlePlayNotification(@RequestParam(required = false) String token,
+                                                      @RequestBody(required = false) Map<String, Object> payload) {
+        billingService.handleGooglePlayNotification(token, payload);
+        return Map.of("received", true);
     }
 }

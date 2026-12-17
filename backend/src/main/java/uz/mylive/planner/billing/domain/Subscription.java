@@ -5,13 +5,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import uz.mylive.planner.shared.domain.UuidV7;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "subscriptions")
+@Table(name = "subscriptions", uniqueConstraints =
+        @UniqueConstraint(name = "uq_subscriptions_provider_external", columnNames = {"provider", "external_sub_id"}))
 public class Subscription {
 
     @Id

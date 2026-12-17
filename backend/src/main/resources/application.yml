@@ -66,6 +66,11 @@ app:
     monthly-budget-usd: ${AI_MONTHLY_BUDGET_USD:2000}
     default-heavy-model: claude-sonnet-5-5
     default-light-model: claude-haiku-5-5
+  billing:
+    google-play:
+      package-name: ${GOOGLE_PLAY_PACKAGE_NAME:}
+      service-account-json-base64: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64:}
+      notification-token: ${GOOGLE_PLAY_NOTIFICATION_TOKEN:}
   admin:
     # First Super Admin, created only when no admin exists yet. Both must be set (password >= 12 chars).
     bootstrap-email: ${ADMIN_BOOTSTRAP_EMAIL:}
