@@ -12,6 +12,48 @@ private fun enStatus(s: String) = when (s) {
     "TODO" -> "To do"; "IN_PROGRESS" -> "In progress"; "DONE" -> "Done"; "CANCELLED" -> "Cancelled"; else -> s
 }
 
+private fun uzSyncReason(code: String) = when (code) {
+    "INVALID_FIELD" -> "maʼlumot notoʻgʻri"
+    "NOT_OWNED" -> "bu yozuv sizga tegishli emas"
+    "DOMAIN_RULE" -> "qoidaga mos kelmadi"
+    "IMMUTABLE_ENTRY" -> "saqlangan yozuvni oʻzgartirib boʻlmaydi"
+    "MISSING_REFERENCE" -> "bogʻlangan yozuv topilmadi"
+    else -> "server qabul qilmadi"
+}
+
+private fun ruSyncReason(code: String) = when (code) {
+    "INVALID_FIELD" -> "неверные данные"
+    "NOT_OWNED" -> "запись принадлежит другому пользователю"
+    "DOMAIN_RULE" -> "нарушено правило"
+    "IMMUTABLE_ENTRY" -> "сохранённую запись нельзя изменить"
+    "MISSING_REFERENCE" -> "связанная запись не найдена"
+    else -> "сервер не принял изменение"
+}
+
+private fun enSyncReason(code: String) = when (code) {
+    "INVALID_FIELD" -> "invalid data"
+    "NOT_OWNED" -> "belongs to another account"
+    "DOMAIN_RULE" -> "breaks a rule"
+    "IMMUTABLE_ENTRY" -> "saved entries can't be edited"
+    "MISSING_REFERENCE" -> "linked item not found"
+    else -> "not accepted by the server"
+}
+
+private fun uzSyncEntity(code: String) = when (code) {
+    "task" -> "Vazifa"; "habit" -> "Odat"; "goal" -> "Maqsad"; "account" -> "Hisob"; "transaction" -> "Tranzaksiya"
+    else -> code
+}
+
+private fun ruSyncEntity(code: String) = when (code) {
+    "task" -> "Задача"; "habit" -> "Привычка"; "goal" -> "Цель"; "account" -> "Счёт"; "transaction" -> "Операция"
+    else -> code
+}
+
+private fun enSyncEntity(code: String) = when (code) {
+    "task" -> "Task"; "habit" -> "Habit"; "goal" -> "Goal"; "account" -> "Account"; "transaction" -> "Transaction"
+    else -> code
+}
+
 val UzStrings = AppStrings(
     language = AppLanguage.UZ,
     tabToday = "Bugun", tabPlanner = "Reja", tabGoals = "Maqsadlar", tabFinance = "Moliya", tabAi = "AI",
@@ -75,6 +117,20 @@ val UzStrings = AppStrings(
     todayAllowed = "Bugun ruxsat etilgan", coachTipTitle = "AI murabbiy maslahati",
     coachTipDefault = "Bugun Q2 (muhim, shoshilinch emas) 1 ta katta toshni soat 09:00 da yakunlang.",
     quickAddTask = "Tezkor vazifa qoʻshish", taskName = "Vazifa nomi",
+    syncBadgeSignIn = "Kirish kerak", syncBadgeAttention = "Eʼtibor bering",
+    syncDiagnosticsTitle = "Sinxronlash holati",
+    syncStateUpToDate = "Hammasi sinxronlangan",
+    syncStateWaiting = { "$it ta oʻzgarish yuborilishini kutmoqda" },
+    syncStateSyncing = "Sinxronlanmoqda...",
+    syncStateOffline = "Internet yoʻq. Ulanish tiklanganda avtomatik qayta urinamiz.",
+    syncStateSignIn = "Sessiya tugadi. Qayta kiring.",
+    syncStateServer = "Serverda muammo. Birozdan keyin qayta urinib koʻring.",
+    syncStateRejected = { "$it ta oʻzgarish qabul qilinmadi. Serverdagi nusxa tiklandi." },
+    syncLastSynced = { "Oxirgi sinxronlash: $it" }, syncNeverSynced = "Hali sinxronlanmagan",
+    syncFailedAttempts = { "Muvaffaqiyatsiz urinishlar: $it" },
+    syncRejectedItem = { entity, reason -> "$entity: $reason" },
+    syncReasonLabel = ::uzSyncReason, syncEntityLabel = ::uzSyncEntity,
+    syncRetryNow = "Hozir qayta urinish", syncDismiss = "Tushunarli", syncClose = "Yopish",
 )
 
 val RuStrings = AppStrings(
@@ -141,6 +197,22 @@ val RuStrings = AppStrings(
     todayAllowed = "Можно потратить сегодня", coachTipTitle = "Совет AI-коуча",
     coachTipDefault = "Сегодня закончите один «большой камень» из II квадранта (важно, не срочно) до 09:00.",
     quickAddTask = "Быстро добавить задачу", taskName = "Название задачи",
+    syncBadgeSignIn = "Нужен вход", syncBadgeAttention = "Нужно внимание",
+    syncDiagnosticsTitle = "Состояние синхронизации",
+    syncStateUpToDate = "Всё синхронизировано",
+    syncStateWaiting = { "$it ${ruPlural(it, "изменение ждёт", "изменения ждут", "изменений ждут")} отправки" },
+    syncStateSyncing = "Синхронизация...",
+    syncStateOffline = "Нет соединения. Повторим автоматически, когда связь появится.",
+    syncStateSignIn = "Сессия истекла. Войдите снова.",
+    syncStateServer = "Проблема на сервере. Попробуйте позже.",
+    syncStateRejected = {
+        "$it ${ruPlural(it, "изменение не принято", "изменения не приняты", "изменений не принято")}. Восстановлена версия с сервера."
+    },
+    syncLastSynced = { "Последняя синхронизация: $it" }, syncNeverSynced = "Ещё не синхронизировано",
+    syncFailedAttempts = { "Неудачных попыток: $it" },
+    syncRejectedItem = { entity, reason -> "$entity: $reason" },
+    syncReasonLabel = ::ruSyncReason, syncEntityLabel = ::ruSyncEntity,
+    syncRetryNow = "Повторить сейчас", syncDismiss = "Понятно", syncClose = "Закрыть",
 )
 
 val EnStrings = AppStrings(
@@ -207,4 +279,20 @@ val EnStrings = AppStrings(
     todayAllowed = "Allowed today", coachTipTitle = "AI coach tip",
     coachTipDefault = "Finish one Quadrant II \"big rock\" (important, not urgent) by 09:00 today.",
     quickAddTask = "Quick add task", taskName = "Task name",
+    syncBadgeSignIn = "Sign in needed", syncBadgeAttention = "Needs attention",
+    syncDiagnosticsTitle = "Sync status",
+    syncStateUpToDate = "Everything is synced",
+    syncStateWaiting = { if (it == 1) "1 change waiting to send" else "$it changes waiting to send" },
+    syncStateSyncing = "Syncing...",
+    syncStateOffline = "No connection. We'll retry automatically when you're back online.",
+    syncStateSignIn = "Your session expired. Please sign in again.",
+    syncStateServer = "The server has a problem. Please try again later.",
+    syncStateRejected = {
+        "${if (it == 1) "1 change was" else "$it changes were"} not accepted. The server copy was restored."
+    },
+    syncLastSynced = { "Last synced: $it" }, syncNeverSynced = "Not synced yet",
+    syncFailedAttempts = { "Failed attempts: $it" },
+    syncRejectedItem = { entity, reason -> "$entity: $reason" },
+    syncReasonLabel = ::enSyncReason, syncEntityLabel = ::enSyncEntity,
+    syncRetryNow = "Retry now", syncDismiss = "Got it", syncClose = "Close",
 )

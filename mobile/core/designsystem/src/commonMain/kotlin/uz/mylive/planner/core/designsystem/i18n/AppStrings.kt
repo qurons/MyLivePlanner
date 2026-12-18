@@ -145,6 +145,28 @@ data class AppStrings(
     val coachTipDefault: String,
     val quickAddTask: String,
     val taskName: String,
+    // Sync diagnostics
+    val syncBadgeSignIn: String,
+    val syncBadgeAttention: String,
+    val syncDiagnosticsTitle: String,
+    val syncStateUpToDate: String,
+    val syncStateWaiting: (Int) -> String,
+    val syncStateSyncing: String,
+    val syncStateOffline: String,
+    val syncStateSignIn: String,
+    val syncStateServer: String,
+    val syncStateRejected: (Int) -> String,
+    val syncLastSynced: (String) -> String,
+    val syncNeverSynced: String,
+    val syncFailedAttempts: (Int) -> String,
+    val syncRejectedItem: (String, String) -> String,
+    /** Server rejection reason code (INVALID_FIELD, NOT_OWNED, ...) to friendly text; generic text otherwise. */
+    val syncReasonLabel: (String) -> String,
+    /** Sync entity code (task, habit, goal, account, transaction) to a friendly noun; the code itself otherwise. */
+    val syncEntityLabel: (String) -> String,
+    val syncRetryNow: String,
+    val syncDismiss: String,
+    val syncClose: String,
 )
 
 enum class AppLanguage(val tag: String, val nativeName: String) {

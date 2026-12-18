@@ -14,6 +14,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.combine
@@ -24,6 +27,7 @@ import uz.mylive.planner.core.common.UuidV7
 import uz.mylive.planner.core.database.*
 import uz.mylive.planner.core.designsystem.*
 import uz.mylive.planner.core.sync.SyncEngine
+import uz.mylive.planner.core.sync.SyncDiagnostics
 import uz.mylive.planner.core.sync.SyncStatus
 import uz.mylive.planner.feature.habits.HabitWizardCard
 
@@ -35,6 +39,15 @@ data class TodayUiState(
     val dailySafeSpend: Double = 120_000.0,
     val syncStatus: SyncStatus = SyncStatus.SYNCED,
     val pendingOutboxCount: Int = 0,
+    val syncDiagnostics: SyncDiagnostics = SyncDiagnostics(
+        status = SyncStatus.SYNCED,
+        pendingCount = 0,
+        lastSyncedAtMs = null,
+        lastAttemptAtMs = null,
+        lastFailure = null,
+        consecutiveFailures = 0,
+        rejections = emptyList()
+    ),
     val aiTip: String? = null
 )
 
@@ -43,6 +56,7 @@ sealed interface TodayIntent {
     data class CheckHabit(val habit: HabitEntity) : TodayIntent
     data class QuickAddTask(val title: String) : TodayIntent
     data object TriggerSync : TodayIntent
+    data object DismissSyncRejections : TodayIntent
 }
 
 class TodayStore(
@@ -56,15 +70,15 @@ class TodayStore(
                 db.taskDao().observeAll(),
                 db.habitDao().observeAll(),
                 db.goalDao().observeAll(),
-                syncEngine.status,
-                syncEngine.observePendingCount()
-            ) { tasks, habits, goals, syncStatus, pending ->
+                syncEngine.observeDiagnostics()
+            ) { tasks, habits, goals, diagnostics ->
                 TodayUiState(
                     mitTasks = tasks.take(5),
                     habits = habits,
                     goals = goals,
-                    syncStatus = syncStatus,
-                    pendingOutboxCount = pending
+                    syncStatus = diagnostics.status,
+                    pendingOutboxCount = diagnostics.pendingCount,
+                    syncDiagnostics = diagnostics
                 )
             }.collect { next -> setState { next } }
         }
@@ -106,6 +120,7 @@ class TodayStore(
                     )
                 }
                 TodayIntent.TriggerSync -> syncEngine.synchronize()
+                TodayIntent.DismissSyncRejections -> syncEngine.dismissRejections()
             }
         }
     }
@@ -117,6 +132,7 @@ fun TodayScreen(store: TodayStore) {
     var showQuickAdd by remember { mutableStateOf(false) }
     var showHabitWizard by remember { mutableStateOf(false) }
     var quickTitle by remember { mutableStateOf("") }
+    var showSyncDiagnostics by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -145,15 +161,14 @@ fun TodayScreen(store: TodayStore) {
                         Text(LocalStrings.current.todayTitle, style = MaterialTheme.typography.headlineLarge)
                         Text(LocalStrings.current.todaySubtitle, style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
                     }
+                    val strings = LocalStrings.current
+                    val badgeText = syncBadgeText(state.syncDiagnostics, strings)
                     UfqBadge(
-                        text = when (state.syncStatus) {
-                            SyncStatus.SYNCED -> LocalStrings.current.synced
-                            SyncStatus.PENDING -> LocalStrings.current.syncPending(state.pendingOutboxCount)
-                            SyncStatus.SYNCING -> LocalStrings.current.syncing
-                            SyncStatus.ERROR -> LocalStrings.current.offline
-                        },
-                        backgroundColor = if (state.syncStatus == SyncStatus.SYNCED) UfqColors.Teal else UfqColors.Gold,
-                        modifier = Modifier.clickable { store.onIntent(TodayIntent.TriggerSync) }
+                        text = badgeText,
+                        backgroundColor = syncBadgeColor(syncBadgeTone(state.syncDiagnostics.recoveryState)),
+                        modifier = Modifier
+                            .semantics { contentDescription = "${strings.syncDiagnosticsTitle}: $badgeText" }
+                            .clickable(role = Role.Button) { showSyncDiagnostics = true }
                     )
                 }
             }
@@ -298,6 +313,15 @@ fun TodayScreen(store: TodayStore) {
             dismissButton = {
                 TextButton(onClick = { showQuickAdd = false }) { Text(LocalStrings.current.cancel) }
             }
+        )
+    }
+
+    if (showSyncDiagnostics) {
+        SyncDiagnosticsDialog(
+            diagnostics = state.syncDiagnostics,
+            onRetry = { store.onIntent(TodayIntent.TriggerSync) },
+            onDismissRejections = { store.onIntent(TodayIntent.DismissSyncRejections) },
+            onClose = { showSyncDiagnostics = false }
         )
     }
 
