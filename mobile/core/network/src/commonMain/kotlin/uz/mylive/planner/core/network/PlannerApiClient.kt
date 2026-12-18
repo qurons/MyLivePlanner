@@ -23,6 +23,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -133,6 +135,10 @@ class PlannerApiClient(
     }
 
     val isSignedIn: Boolean get() = tokenStore.load() != null
+
+    /** The signed-in account's id (the access token's subject), read locally; null when signed out. */
+    val userId: String?
+        get() = tokenStore.load()?.accessToken?.let(::jwtSubject)
 
     fun signOut() = tokenStore.clear()
 
@@ -263,3 +269,12 @@ class PlannerApiClient(
 }
 
 internal expect fun platform(): String
+
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+internal fun jwtSubject(jwt: String): String? = runCatching {
+    val payload = jwt.split('.')[1]
+    val json = kotlin.io.encoding.Base64.UrlSafe
+        .withPadding(kotlin.io.encoding.Base64.PaddingOption.ABSENT_OPTIONAL)
+        .decode(payload).decodeToString()
+    Json.parseToJsonElement(json).jsonObject["sub"]?.jsonPrimitive?.content
+}.getOrNull()

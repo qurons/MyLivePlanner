@@ -40,6 +40,9 @@ data class AppStrings(
     val send: String,
     // Sign-in and onboarding
     val tagline: String,
+    val onboardingStep0: String,
+    val onboardingStep1: String,
+    val onboardingStep2: String,
     val signInTitle: String,
     val signingIn: String,
     val signInGoogle: String,
@@ -114,6 +117,10 @@ data class AppStrings(
     val reviewSaved: String,
     val saveReview: String,
     // Today
+    val synced: String,
+    val syncPending: (Int) -> String,
+    val syncing: String,
+    val offline: String,
     val todayTitle: String,
     val todaySubtitle: String,
     val mitTitle: String,

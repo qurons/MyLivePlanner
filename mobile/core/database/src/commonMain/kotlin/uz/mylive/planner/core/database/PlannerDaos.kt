@@ -108,3 +108,31 @@ interface SyncStateDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(state: SyncStateEntity)
 }
+
+/** Removes everything stored for the signed-in account: data, unsent changes and the sync cursor. */
+@Dao
+interface WipeDao {
+    @Query("DELETE FROM goals") suspend fun goals()
+    @Query("DELETE FROM tasks") suspend fun tasks()
+    @Query("DELETE FROM habits") suspend fun habits()
+    @Query("DELETE FROM transactions") suspend fun transactions()
+    @Query("DELETE FROM accounts") suspend fun accounts()
+    @Query("DELETE FROM outbox") suspend fun outbox()
+    @Query("DELETE FROM sync_state") suspend fun syncState()
+}
+
+suspend fun PlannerDatabase.wipeUserData() {
+    val w = wipeDao()
+    w.outbox(); w.syncState(); w.transactions(); w.accounts(); w.tasks(); w.habits(); w.goals()
+}
+
+/**
+ * Whether local data must be wiped before [currentUser] uses it. Data recorded for another account
+ * always goes. With no owner recorded (installs before this check), data is kept for a user who
+ * was already signed in, and wiped after a fresh sign-in, since nobody can say whose it is.
+ */
+fun mustWipeLocalData(recordedOwner: String?, currentUser: String, freshSignIn: Boolean): Boolean = when {
+    recordedOwner == currentUser -> false
+    recordedOwner == null -> freshSignIn
+    else -> true
+}

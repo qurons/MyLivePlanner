@@ -54,6 +54,19 @@ class PlannerApiClientAuthTest {
     }
 
     @Test
+    fun userIdIsTheAccessTokenSubject() {
+        // header.payload.signature; payload = {"sub":"01a2-user","plan":"FREE"} in base64url without padding
+        val jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMWEyLXVzZXIiLCJwbGFuIjoiRlJFRSJ9.sig"
+        val store = InMemoryTokenStore()
+        val api = PlannerApiClient("http://x/api/v1", MockEngine { respond("") }, store)
+        assertNull(api.userId)
+        store.save(StoredTokens(jwt, "r"))
+        assertEquals("01a2-user", api.userId)
+        store.save(StoredTokens("not-a-jwt", "r"))
+        assertNull(api.userId)
+    }
+
+    @Test
     fun pushTokenIsRegisteredAsThisPlatformsDevice() = runTest {
         var path = ""
         var body = ""

@@ -99,9 +99,9 @@ fun OnboardingScreen(
             Spacer(Modifier.height(10.dp))
             Text(
                 text = when (state.step) {
-                    0 -> "Hayotingizni 7 darajada rejalashtiring"
-                    1 -> "Hayot paneli (4 asosiy koʻrsatkich)"
-                    else -> "80 yoshdagi tavalludingiz va missiya"
+                    0 -> LocalStrings.current.onboardingStep0
+                    1 -> LocalStrings.current.onboardingStep1
+                    else -> LocalStrings.current.onboardingStep2
                 },
                 style = MaterialTheme.typography.headlineMedium
             )

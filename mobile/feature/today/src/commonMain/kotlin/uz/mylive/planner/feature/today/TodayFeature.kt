@@ -147,10 +147,10 @@ fun TodayScreen(store: TodayStore) {
                     }
                     UfqBadge(
                         text = when (state.syncStatus) {
-                            SyncStatus.SYNCED -> "Sinxronlandi"
-                            SyncStatus.PENDING -> "Kutilmoqda (${state.pendingOutboxCount})"
-                            SyncStatus.SYNCING -> "Sinxronlanmoqda..."
-                            SyncStatus.ERROR -> "Offline"
+                            SyncStatus.SYNCED -> LocalStrings.current.synced
+                            SyncStatus.PENDING -> LocalStrings.current.syncPending(state.pendingOutboxCount)
+                            SyncStatus.SYNCING -> LocalStrings.current.syncing
+                            SyncStatus.ERROR -> LocalStrings.current.offline
                         },
                         backgroundColor = if (state.syncStatus == SyncStatus.SYNCED) UfqColors.Teal else UfqColors.Gold,
                         modifier = Modifier.clickable { store.onIntent(TodayIntent.TriggerSync) }

@@ -28,6 +28,7 @@ abstract class PlannerDatabase : RoomDatabase() {
     abstract fun financeDao(): FinanceDao
     abstract fun outboxDao(): OutboxDao
     abstract fun syncStateDao(): SyncStateDao
+    abstract fun wipeDao(): WipeDao
 }
 
 @Suppress("KotlinNoActualForExpect")
