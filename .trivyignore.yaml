@@ -1,0 +1,9 @@
+# Accepted Trivy findings. Each entry needs a reason; review it when the cause changes.
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - admin/Dockerfile
+    statement: >-
+      The stock nginx image starts its master process as root to bind :80 and runs workers as the
+      unprivileged nginx user. Moving to nginx-unprivileged changes the port to 8080 and needs a
+      matching change on the VPS reverse proxy, so it is a tracked follow-up.

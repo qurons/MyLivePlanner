@@ -41,3 +41,7 @@ mobile/iosApp/iosApp.xcodeproj/
 mobile/iosApp/iosApp/Info.plist
 xcuserdata/
 mobile/iosApp/build/
+
+# Playwright
+admin/test-results/
+admin/playwright-report/
