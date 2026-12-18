@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.goals
 
+import uz.mylive.planner.core.designsystem.i18n.LocalStrings
+import uz.mylive.planner.core.designsystem.i18n.I18n
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import androidx.compose.foundation.layout.*
@@ -91,19 +93,19 @@ fun GoalsScreen(store: GoalsStore) {
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Maqsadlar", style = MaterialTheme.typography.headlineLarge)
-            UfqPillButton(text = "+ Maqsad", onClick = { showAdd = true }, containerColor = UfqColors.Sun)
+            Text(LocalStrings.current.goalsTitle, style = MaterialTheme.typography.headlineLarge)
+            UfqPillButton(text = LocalStrings.current.addGoal, onClick = { showAdd = true }, containerColor = UfqColors.Sun)
         }
 
         SecondaryTabRow(selectedTabIndex = state.selectedTab) {
             Tab(selected = state.selectedTab == 0, onClick = { store.onIntent(GoalsIntent.SelectTab(0)) }) {
-                Text("Daraxt", modifier = Modifier.padding(10.dp))
+                Text(LocalStrings.current.treeTab, modifier = Modifier.padding(10.dp))
             }
             Tab(selected = state.selectedTab == 1, onClick = { store.onIntent(GoalsIntent.SelectTab(1)) }) {
-                Text("Hayot xaritasi", modifier = Modifier.padding(10.dp))
+                Text(LocalStrings.current.lifeMapTab, modifier = Modifier.padding(10.dp))
             }
             Tab(selected = state.selectedTab == 2, onClick = { store.onIntent(GoalsIntent.SelectTab(2)) }) {
-                Text("Odisseya", modifier = Modifier.padding(10.dp))
+                Text(LocalStrings.current.odysseyTab, modifier = Modifier.padding(10.dp))
             }
         }
 
@@ -161,21 +163,21 @@ fun GoalsScreen(store: GoalsStore) {
     if (showAdd) {
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("Yangi maqsad") },
+            title = { Text(LocalStrings.current.newGoal) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Maqsad nomi") })
-                    OutlinedTextField(value = why, onValueChange = { why = it }, label = { Text("Nima uchun?") })
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(LocalStrings.current.goalName) })
+                    OutlinedTextField(value = why, onValueChange = { why = it }, label = { Text(LocalStrings.current.goalWhy) })
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     store.onIntent(GoalsIntent.CreateGoal(title, "YEARLY", why))
                     title = ""; why = ""; showAdd = false
-                }) { Text("Saqlash") }
+                }) { Text(LocalStrings.current.save) }
             },
             dismissButton = {
-                TextButton(onClick = { showAdd = false }) { Text("Bekor") }
+                TextButton(onClick = { showAdd = false }) { Text(LocalStrings.current.cancel) }
             }
         )
     }

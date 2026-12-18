@@ -1,0 +1,172 @@
+package uz.mylive.planner.core.designsystem.i18n
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+
+/**
+ * Every user-facing string of the app. Each language is one instance of this class, so a missing
+ * translation is a compile error. Screens read [LocalStrings]; stores (outside composition) read
+ * [I18n.current].
+ */
+data class AppStrings(
+    val language: AppLanguage,
+    // Shell
+    val tabToday: String,
+    val tabPlanner: String,
+    val tabGoals: String,
+    val tabFinance: String,
+    val tabAi: String,
+    val settingsTitle: String,
+    val darkTheme: String,
+    val aiFinanceConsent: String,
+    val languageLabel: String,
+    val close: String,
+    val save: String,
+    val cancel: String,
+    // AI coach
+    val aiTitle: String,
+    val aiGreeting: String,
+    val aiDraftFallback: (String) -> String,
+    val aiYearlyStep: (String) -> String,
+    val aiWeekTask: (String) -> String,
+    val aiAccepted: String,
+    val aiPendingBadge: String,
+    val aiYearlyGoal: (String) -> String,
+    val aiFirstWeekTask: (String) -> String,
+    val accept: String,
+    val reject: String,
+    val aiInputHint: String,
+    val send: String,
+    // Sign-in and onboarding
+    val tagline: String,
+    val signInTitle: String,
+    val signingIn: String,
+    val signInGoogle: String,
+    val tryAsGuest: String,
+    val googleUnavailable: String,
+    val googleFailed: String,
+    val serverUnreachable: String,
+    val rateLife: String,
+    val areaHealth: String,
+    val areaWork: String,
+    val areaPlay: String,
+    val areaLove: String,
+    val continueLabel: String,
+    val missionTitle: String,
+    val missionPrompt: String,
+    val missionLabel: String,
+    val startPlanning: String,
+    // Money
+    val financeTitle: String,
+    val transactionsTab: String,
+    val budgetTab: String,
+    val totalBalance: String,
+    val monthExpense: (String) -> String,
+    val quickEntry: String,
+    val quickEntryHint: String,
+    val add: String,
+    val recentTransactions: String,
+    val monthlyBudgets: String,
+    val savingsGoals: String,
+    val perMonthNeeded: (String) -> String,
+    val cashAccount: String,
+    // Goals
+    val goalsTitle: String,
+    val addGoal: String,
+    val treeTab: String,
+    val lifeMapTab: String,
+    val odysseyTab: String,
+    val newGoal: String,
+    val goalName: String,
+    val goalWhy: String,
+    // Habits
+    val habitBuilderTitle: String,
+    val habitName: String,
+    val habitIdentity: String,
+    val habitMinimal: String,
+    val createHabit: String,
+    // Planner
+    val plannerTitle: String,
+    val weeklyPlan: String,
+    val weeklyReview: String,
+    val q2Label: String,
+    val q2Share: (Int) -> String,
+    val bigRock: String,
+    val taskMeta: (Int, String) -> String,
+    val taskStatus: (String) -> String,
+    val lessonsTitle: String,
+    val lessonLabel: String,
+    val influenceLabel: String,
+    val sharpenSaw: String,
+    val renewPhysical: String,
+    val renewMental: String,
+    val renewSocial: String,
+    val renewSpiritual: String,
+    val reviewSaved: String,
+    val saveReview: String,
+    // Today
+    val todayTitle: String,
+    val todaySubtitle: String,
+    val mitTitle: String,
+    val mitEmpty: String,
+    val minutesQuadrant: (Int, String) -> String,
+    val todayHabits: String,
+    val addHabit: String,
+    val noHabits: String,
+    val twoMinuteVersion: (String) -> String,
+    val streakDays: (Int) -> String,
+    val activeGoals: String,
+    val todayMoney: String,
+    val todaySpent: String,
+    val todayAllowed: String,
+    val coachTipTitle: String,
+    val coachTipDefault: String,
+    val quickAddTask: String,
+    val taskName: String,
+)
+
+enum class AppLanguage(val tag: String, val nativeName: String) {
+    UZ("uz-Latn", "Oʻzbekcha"),
+    RU("ru", "Русский"),
+    EN("en", "English");
+
+    companion object {
+        /** Maps a locale tag ("uz", "uz-Latn", "ru-RU", "en-US") to a supported language; English otherwise. */
+        fun fromTag(tag: String?): AppLanguage {
+            val lang = tag?.substringBefore('-')?.substringBefore('_')?.lowercase()
+            return entries.firstOrNull { it.tag.substringBefore('-') == lang } ?: EN
+        }
+    }
+}
+
+fun stringsFor(language: AppLanguage): AppStrings = when (language) {
+    AppLanguage.UZ -> UzStrings
+    AppLanguage.RU -> RuStrings
+    AppLanguage.EN -> EnStrings
+}
+
+/** The language in use, for code outside composition (stores, view models). */
+object I18n {
+    var current: AppStrings = UzStrings
+}
+
+val LocalStrings = staticCompositionLocalOf { UzStrings }
+
+@Composable
+fun ProvideStrings(language: AppLanguage, content: @Composable () -> Unit) {
+    val strings = stringsFor(language)
+    I18n.current = strings
+    CompositionLocalProvider(LocalStrings provides strings, content = content)
+}
+
+/** Russian plural: 1 день, 2 дня, 5 дней. */
+internal fun ruPlural(n: Int, one: String, few: String, many: String): String {
+    val mod10 = n % 10
+    val mod100 = n % 100
+    return when {
+        mod10 == 1 && mod100 != 11 -> one
+        mod10 in 2..4 && mod100 !in 12..14 -> few
+        else -> many
+    }
+}

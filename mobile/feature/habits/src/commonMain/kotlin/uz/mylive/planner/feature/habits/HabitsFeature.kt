@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.habits
 
+import uz.mylive.planner.core.designsystem.i18n.LocalStrings
+import uz.mylive.planner.core.designsystem.i18n.I18n
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,16 +21,16 @@ fun HabitWizardCard(db: PlannerDatabase, onCreated: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
 
     UfqCard {
-        Text("Odat ustasi (4 qonun)", style = MaterialTheme.typography.titleMedium)
+        Text(LocalStrings.current.habitBuilderTitle, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Odat nomi") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(LocalStrings.current.habitName) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
-        OutlinedTextField(value = identity, onValueChange = { identity = it }, label = { Text("Men ... odamman") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = identity, onValueChange = { identity = it }, label = { Text(LocalStrings.current.habitIdentity) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
-        OutlinedTextField(value = minimal, onValueChange = { minimal = it }, label = { Text("2 daqiqalik versiya") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = minimal, onValueChange = { minimal = it }, label = { Text(LocalStrings.current.habitMinimal) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         UfqPillButton(
-            text = "Odat yaratish",
+            text = LocalStrings.current.createHabit,
             onClick = {
                 if (title.isNotBlank()) {
                     scope.launch {

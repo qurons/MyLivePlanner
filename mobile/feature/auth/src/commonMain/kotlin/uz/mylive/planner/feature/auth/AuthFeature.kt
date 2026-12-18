@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.auth
 
+import uz.mylive.planner.core.designsystem.i18n.LocalStrings
+import uz.mylive.planner.core.designsystem.i18n.I18n
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -46,7 +48,7 @@ class AuthStore(
         when (intent) {
             AuthIntent.SignInWithGoogle -> {
                 if (google == null) {
-                    setState { copy(error = "Google bilan kirish bu qurilmada hali mavjud emas") }
+                    setState { copy(error = I18n.current.googleUnavailable) }
                     return
                 }
                 setState { copy(isLoading = true, error = null) }
@@ -54,7 +56,7 @@ class AuthStore(
                     google.idToken()
                         .mapCatching { apiClient.googleLogin(it) }
                         .onSuccess { setState { copy(isLoading = false, step = 1) } }
-                        .onFailure { setState { copy(isLoading = false, error = "Google bilan kirib boʻlmadi. Qayta urinib koʻring.") } }
+                        .onFailure { setState { copy(isLoading = false, error = I18n.current.googleFailed) } }
                 }
             }
             is AuthIntent.DashboardChanged -> setState {
@@ -66,7 +68,7 @@ class AuthStore(
                 scope.launch {
                     runCatching { apiClient.guestLogin() }
                         .onSuccess { setState { copy(isLoading = false, step = 1) } }
-                        .onFailure { setState { copy(isLoading = false, error = "Serverga ulanib boʻlmadi") } }
+                        .onFailure { setState { copy(isLoading = false, error = I18n.current.serverUnreachable) } }
                 }
             }
             AuthIntent.NextStep -> setState { copy(step = (step + 1).coerceAtMost(2)) }
@@ -105,7 +107,7 @@ fun OnboardingScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "5 daqiqada vizyon, birinchi maqsad va haftalik reja",
+                text = LocalStrings.current.tagline,
                 style = MaterialTheme.typography.bodyMedium,
                 color = UfqColors.Paper.copy(alpha = 0.8f)
             )
@@ -114,10 +116,10 @@ fun OnboardingScreen(
         when (state.step) {
             0 -> {
                 UfqCard {
-                    Text("Hisobingizga kiring", style = MaterialTheme.typography.titleMedium)
+                    Text(LocalStrings.current.signInTitle, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(12.dp))
                     UfqPillButton(
-                        text = if (state.isLoading) "Kirilmoqda..." else "Google bilan kirish",
+                        text = if (state.isLoading) LocalStrings.current.signingIn else LocalStrings.current.signInGoogle,
                         onClick = { if (!state.isLoading) store.onIntent(AuthIntent.SignInWithGoogle) },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -130,29 +132,29 @@ fun OnboardingScreen(
                         onClick = { if (!state.isLoading) store.onIntent(AuthIntent.ContinueGuest) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
-                        Text("Mehmon sifatida sinab koʻrish")
+                        Text(LocalStrings.current.tryAsGuest)
                     }
                 }
             }
             1 -> {
                 UfqCard {
-                    Text("Hozirgi hayotingizni baholang (0–100%)", style = MaterialTheme.typography.titleMedium)
+                    Text(LocalStrings.current.rateLife, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(12.dp))
-                    GaugeSlider("Salomatlik", state.healthScore) {
+                    GaugeSlider(LocalStrings.current.areaHealth, state.healthScore) {
                         store.onIntent(AuthIntent.DashboardChanged(it, state.workScore, state.playScore, state.loveScore))
                     }
-                    GaugeSlider("Ish va karyera", state.workScore) {
+                    GaugeSlider(LocalStrings.current.areaWork, state.workScore) {
                         store.onIntent(AuthIntent.DashboardChanged(state.healthScore, it, state.playScore, state.loveScore))
                     }
-                    GaugeSlider("Zavq va dam olish", state.playScore) {
+                    GaugeSlider(LocalStrings.current.areaPlay, state.playScore) {
                         store.onIntent(AuthIntent.DashboardChanged(state.healthScore, state.workScore, it, state.loveScore))
                     }
-                    GaugeSlider("Sevgi va oila", state.loveScore) {
+                    GaugeSlider(LocalStrings.current.areaLove, state.loveScore) {
                         store.onIntent(AuthIntent.DashboardChanged(state.healthScore, state.workScore, state.playScore, it))
                     }
                     Spacer(Modifier.height(12.dp))
                     UfqPillButton(
-                        text = "Davom etish",
+                        text = LocalStrings.current.continueLabel,
                         onClick = { store.onIntent(AuthIntent.NextStep) },
                         containerColor = UfqColors.Sun,
                         modifier = Modifier.fillMaxWidth()
@@ -161,10 +163,10 @@ fun OnboardingScreen(
             }
             else -> {
                 UfqCard {
-                    Text("Shaxsiy missiya bayonoti", style = MaterialTheme.typography.titleMedium)
+                    Text(LocalStrings.current.missionTitle, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Yaqinlaringiz siz haqingizda nima deyishini xohlaysiz? 2–3 jumlada yozing.",
+                        LocalStrings.current.missionPrompt,
                         style = MaterialTheme.typography.bodyMedium,
                         color = UfqColors.Ink2
                     )
@@ -172,13 +174,13 @@ fun OnboardingScreen(
                     OutlinedTextField(
                         value = state.missionText,
                         onValueChange = { store.onIntent(AuthIntent.MissionChanged(it)) },
-                        label = { Text("Mening missiyam") },
+                        label = { Text(LocalStrings.current.missionLabel) },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(14.dp))
                     UfqPillButton(
-                        text = "Rejalashtirishni boshlash",
+                        text = LocalStrings.current.startPlanning,
                         onClick = { store.onIntent(AuthIntent.FinishOnboarding) },
                         containerColor = UfqColors.Teal,
                         modifier = Modifier.fillMaxWidth()

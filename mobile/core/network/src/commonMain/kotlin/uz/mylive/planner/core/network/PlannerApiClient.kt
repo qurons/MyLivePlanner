@@ -1,5 +1,6 @@
 package uz.mylive.planner.core.network
 
+import io.ktor.client.plugins.DefaultRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
@@ -94,6 +95,10 @@ data class AiChatResponseDto(val conversationId: String, val messageId: String, 
 @Serializable
 data class AiParseRequestDto(val text: String)
 
+/** Partial profile update: null fields are left unchanged on the server. */
+@Serializable
+data class ProfilePatchDto(val locale: String? = null, val aiFinanceConsent: Boolean? = null)
+
 @Serializable
 data class AiSuggestionDto(val id: String, val type: String, val status: String, val payload: JsonObject)
 
@@ -109,13 +114,18 @@ class PlannerApiClient(
         isLenient = true
     }
 
+    /** Sent as Accept-Language on every request, so server messages come in the app's language. */
+    var languageTag: String = "uz-Latn"
+
     private val client: HttpClient = if (engine != null) {
         HttpClient(engine) {
             install(ContentNegotiation) { json(jsonConfig) }
+            install(DefaultRequest) { header(HttpHeaders.AcceptLanguage, languageTag) }
         }
     } else {
         HttpClient {
             install(ContentNegotiation) { json(jsonConfig) }
+            install(DefaultRequest) { header(HttpHeaders.AcceptLanguage, languageTag) }
         }
     }
 
@@ -160,6 +170,15 @@ class PlannerApiClient(
             contentType(ContentType.Application.Json)
             setBody(AiChatRequestDto(conversationId, message))
         }.body()
+
+    suspend fun updateProfile(patch: ProfilePatchDto) {
+        authed {
+            method = HttpMethod.Patch
+            url("$baseUrl/me")
+            contentType(ContentType.Application.Json)
+            setBody(patch)
+        }
+    }
 
     suspend fun aiParse(text: String): AiSuggestionDto =
         authed {

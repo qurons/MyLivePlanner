@@ -37,6 +37,23 @@ class PlannerApiClientAuthTest {
     }
 
     @Test
+    fun everyRequestCarriesTheAppLanguageAndProfilePatchSendsOnlySetFields() = runTest {
+        val langs = mutableListOf<String?>()
+        var patchBody = ""
+        val engine = MockEngine { req ->
+            langs += req.headers[HttpHeaders.AcceptLanguage]
+            if (req.url.encodedPath.endsWith("/me")) patchBody = req.body.toByteArray().decodeToString()
+            respond("{}", HttpStatusCode.OK, json)
+        }
+        val store = InMemoryTokenStore().apply { save(StoredTokens("acc1", "ref1")) }
+        val api = PlannerApiClient("http://x/api/v1", engine, store)
+        api.languageTag = "ru"
+        api.updateProfile(ProfilePatchDto(locale = "ru"))
+        assertEquals(listOf<String?>("ru"), langs)
+        assertEquals("""{"locale":"ru"}""", patchBody)
+    }
+
+    @Test
     fun expiredAccessTokenIsRefreshedOnceAndTheRequestRetried() = runTest {
         val seen = mutableListOf<String>()
         val engine = MockEngine { req ->

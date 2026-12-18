@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.planner
 
+import uz.mylive.planner.core.designsystem.i18n.LocalStrings
+import uz.mylive.planner.core.designsystem.i18n.I18n
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,14 +81,14 @@ fun PlannerScreen(store: PlannerStore) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Rejalashtirish", style = MaterialTheme.typography.headlineLarge)
+            Text(LocalStrings.current.plannerTitle, style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(8.dp))
             SecondaryTabRow(selectedTabIndex = state.selectedTab) {
                 Tab(selected = state.selectedTab == 0, onClick = { store.onIntent(PlannerIntent.SelectTab(0)) }) {
-                    Text("Haftalik reja", modifier = Modifier.padding(12.dp))
+                    Text(LocalStrings.current.weeklyPlan, modifier = Modifier.padding(12.dp))
                 }
                 Tab(selected = state.selectedTab == 1, onClick = { store.onIntent(PlannerIntent.SelectTab(1)) }) {
-                    Text("Haftalik sharh", modifier = Modifier.padding(12.dp))
+                    Text(LocalStrings.current.weeklyReview, modifier = Modifier.padding(12.dp))
                 }
             }
         }
@@ -94,9 +96,9 @@ fun PlannerScreen(store: PlannerStore) {
         if (state.selectedTab == 0) {
             item {
                 UfqNightCard {
-                    Text("II kvadrant (muhim, shoshilinch emas)", style = MaterialTheme.typography.labelMedium, color = UfqColors.Gold)
+                    Text(LocalStrings.current.q2Label, style = MaterialTheme.typography.labelMedium, color = UfqColors.Gold)
                     Spacer(Modifier.height(6.dp))
-                    Text("${state.q2RatioPercent}% vaqt ulushi", style = MaterialTheme.typography.headlineMedium)
+                    Text(LocalStrings.current.q2Share(state.q2RatioPercent), style = MaterialTheme.typography.headlineMedium)
                     Spacer(Modifier.height(8.dp))
                     UfqProgressBar(progress = state.q2RatioPercent / 100f, color = UfqColors.Teal)
                 }
@@ -106,23 +108,23 @@ fun PlannerScreen(store: PlannerStore) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(task.title, style = MaterialTheme.typography.titleMedium)
                         UfqBadge(
-                            text = if (task.isBigRock) "Katta tosh" else task.quadrant,
+                            text = if (task.isBigRock) LocalStrings.current.bigRock else task.quadrant,
                             backgroundColor = if (task.isBigRock) UfqColors.Sun else UfqColors.Blue
                         )
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text("${task.durationMin} daq · Holat: ${task.status}", style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                    Text(LocalStrings.current.taskMeta(task.durationMin, task.status), style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
                 }
             }
         } else {
             item {
                 UfqCard {
-                    Text("Xatolar va saboqlar", style = MaterialTheme.typography.titleMedium)
+                    Text(LocalStrings.current.lessonsTitle, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = state.lessonNote,
                         onValueChange = { store.onIntent(PlannerIntent.UpdateReview(lesson = it)) },
-                        label = { Text("Bu haftadan olgan asosiy sabogʻim") },
+                        label = { Text(LocalStrings.current.lessonLabel) },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -130,30 +132,30 @@ fun PlannerScreen(store: PlannerStore) {
                     OutlinedTextField(
                         value = state.influenceStep,
                         onValueChange = { store.onIntent(PlannerIntent.UpdateReview(influence = it)) },
-                        label = { Text("Taʼsir doiram: keyingi hafta oʻzgartiradigan 1 qadam") },
+                        label = { Text(LocalStrings.current.influenceLabel) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
             item {
                 UfqCard {
-                    Text("Arrani charxlash (4 yoʻnalishli yangilanish)", style = MaterialTheme.typography.titleMedium)
+                    Text(LocalStrings.current.sharpenSaw, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
-                    ReviewCheck("Jismoniy (sport, uyqu, ovqat)", state.physicalCheck) {
+                    ReviewCheck(LocalStrings.current.renewPhysical, state.physicalCheck) {
                         store.onIntent(PlannerIntent.UpdateReview(physical = it))
                     }
-                    ReviewCheck("Aqliy (kitob, oʻrganish, reja)", state.mentalCheck) {
+                    ReviewCheck(LocalStrings.current.renewMental, state.mentalCheck) {
                         store.onIntent(PlannerIntent.UpdateReview(mental = it))
                     }
-                    ReviewCheck("Ijtimoiy-hissiy (oila, yaqinlar)", state.socialCheck) {
+                    ReviewCheck(LocalStrings.current.renewSocial, state.socialCheck) {
                         store.onIntent(PlannerIntent.UpdateReview(social = it))
                     }
-                    ReviewCheck("Maʼnaviy (qadriyat, shukronalik)", state.spiritualCheck) {
+                    ReviewCheck(LocalStrings.current.renewSpiritual, state.spiritualCheck) {
                         store.onIntent(PlannerIntent.UpdateReview(spiritual = it))
                     }
                     Spacer(Modifier.height(10.dp))
                     UfqPillButton(
-                        text = if (state.reviewSaved) "Sharh saqlandi ✓" else "Haftalik sharhni saqlash",
+                        text = if (state.reviewSaved) LocalStrings.current.reviewSaved else LocalStrings.current.saveReview,
                         onClick = { store.onIntent(PlannerIntent.SaveReview) },
                         containerColor = UfqColors.Teal,
                         modifier = Modifier.fillMaxWidth()

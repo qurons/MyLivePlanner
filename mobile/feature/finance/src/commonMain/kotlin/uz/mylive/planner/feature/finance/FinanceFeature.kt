@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.finance
 
+import uz.mylive.planner.core.designsystem.i18n.LocalStrings
+import uz.mylive.planner.core.designsystem.i18n.I18n
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import androidx.compose.foundation.layout.*
@@ -89,7 +91,7 @@ class FinanceStore(
         val accounts = state.value.accounts
         val account = accounts.firstOrNull() ?: AccountEntity(
             id = UuidV7.generate(now),
-            name = "Naqd",
+            name = I18n.current.cashAccount,
             balance = 0.0,
             updatedAt = now
         ).also { created ->
@@ -160,26 +162,26 @@ fun FinanceScreen(store: FinanceStore) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Moliya", style = MaterialTheme.typography.headlineLarge)
+            Text(LocalStrings.current.financeTitle, style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(8.dp))
             SecondaryTabRow(selectedTabIndex = state.selectedTab) {
                 Tab(selected = state.selectedTab == 0, onClick = { store.onIntent(FinanceIntent.SelectTab(0)) }) {
-                    Text("Tranzaksiyalar", modifier = Modifier.padding(10.dp))
+                    Text(LocalStrings.current.transactionsTab, modifier = Modifier.padding(10.dp))
                 }
                 Tab(selected = state.selectedTab == 1, onClick = { store.onIntent(FinanceIntent.SelectTab(1)) }) {
-                    Text("Byudjet va Jamgʻarma", modifier = Modifier.padding(10.dp))
+                    Text(LocalStrings.current.budgetTab, modifier = Modifier.padding(10.dp))
                 }
             }
         }
 
         item {
             UfqNightCard {
-                Text("Umumiy balans", style = MaterialTheme.typography.labelMedium, color = UfqColors.Gold)
+                Text(LocalStrings.current.totalBalance, style = MaterialTheme.typography.labelMedium, color = UfqColors.Gold)
                 Spacer(Modifier.height(4.dp))
                 Text(MoneyFormatter.format(state.totalBalanceUzs), style = MaterialTheme.typography.headlineLarge)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Oylik xarajat: ${MoneyFormatter.format(state.monthExpenseUzs)}",
+                    LocalStrings.current.monthExpense(MoneyFormatter.format(state.monthExpenseUzs)),
                     color = UfqColors.Paper.copy(alpha = 0.8f)
                 )
             }
@@ -188,18 +190,18 @@ fun FinanceScreen(store: FinanceStore) {
         if (state.selectedTab == 0) {
             item {
                 UfqCard {
-                    Text("Tezkor tabiiy tilda kiritish", style = MaterialTheme.typography.titleMedium)
+                    Text(LocalStrings.current.quickEntry, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = quickInput,
                         onValueChange = { quickInput = it },
-                        label = { Text("Masalan: tushlik 45 ming") },
+                        label = { Text(LocalStrings.current.quickEntryHint) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(10.dp))
                     UfqPillButton(
-                        text = "Kiritish",
+                        text = LocalStrings.current.add,
                         onClick = {
                             store.onIntent(FinanceIntent.ParseNaturalInput(quickInput))
                             quickInput = ""
@@ -210,7 +212,7 @@ fun FinanceScreen(store: FinanceStore) {
                 }
             }
             item {
-                Text("Soʻnggi tranzaksiyalar", style = MaterialTheme.typography.titleMedium)
+                Text(LocalStrings.current.recentTransactions, style = MaterialTheme.typography.titleMedium)
             }
             items(state.transactions) { tx ->
                 UfqCard {
@@ -227,7 +229,7 @@ fun FinanceScreen(store: FinanceStore) {
             }
         } else {
             item {
-                Text("Oylik byudjetlar", style = MaterialTheme.typography.titleMedium)
+                Text(LocalStrings.current.monthlyBudgets, style = MaterialTheme.typography.titleMedium)
             }
             items(state.budgets) { b ->
                 val ratio = (b.spent / b.limit).toFloat().coerceIn(0f, 1f)
@@ -252,7 +254,7 @@ fun FinanceScreen(store: FinanceStore) {
                 }
             }
             item {
-                Text("Jamgʻarma maqsadlari", style = MaterialTheme.typography.titleMedium)
+                Text(LocalStrings.current.savingsGoals, style = MaterialTheme.typography.titleMedium)
             }
             items(state.savingsGoals) { sg ->
                 val ratio = (sg.current / sg.target).toFloat().coerceIn(0f, 1f)
@@ -262,7 +264,7 @@ fun FinanceScreen(store: FinanceStore) {
                     UfqProgressBar(progress = ratio, color = UfqColors.Blue)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Oyiga kerak: ${MoneyFormatter.format(sg.monthlyRequired)}",
+                        LocalStrings.current.perMonthNeeded(MoneyFormatter.format(sg.monthlyRequired)),
                         style = MaterialTheme.typography.labelMedium,
                         color = UfqColors.Teal
                     )

@@ -19,7 +19,8 @@ class MainActivity : ComponentActivity() {
             db = db,
             baseUrl = BuildConfig.API_BASE_URL,
             tokenStore = KeystoreTokenStore(applicationContext),
-            google = AndroidGoogleSignIn(this, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+            google = AndroidGoogleSignIn(this, BuildConfig.GOOGLE_WEB_CLIENT_ID),
+            prefs = SharedPreferenceStore(applicationContext)
         )
         setContent {
             LivePlannerRootApp(koin = koin)

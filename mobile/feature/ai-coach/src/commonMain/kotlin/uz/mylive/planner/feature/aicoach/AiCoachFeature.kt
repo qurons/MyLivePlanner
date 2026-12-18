@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.aicoach
 
+import uz.mylive.planner.core.designsystem.i18n.LocalStrings
+import uz.mylive.planner.core.designsystem.i18n.I18n
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,7 +29,7 @@ data class AiDraftPreview(
 
 data class AiCoachUiState(
     val messages: List<ChatBubble> = listOf(
-        ChatBubble(false, "Assalomu alaykum! Katta maqsadingizni yozing — men uni bosqichlarga va haftalik vazifalarga boʻlib beraman.")
+        ChatBubble(false, I18n.current.aiGreeting)
     ),
     val pendingDraft: AiDraftPreview? = null,
     val isSending: Boolean = false
@@ -63,12 +65,12 @@ class AiCoachStore(
         scope.launch {
             val reply = runCatching { apiClient.aiChat(text.trim()).reply }
                 .getOrElse {
-                    "\"${text.trim()}\" maqsadingiz uchun 3 bosqichli reja qoralamasi tayyorladim. Tasdiqlasangiz maqsadlar daraxtiga qoʻshaman."
+                    I18n.current.aiDraftFallback(text.trim())
                 }
             val draft = AiDraftPreview(
                 title = text.trim(),
-                yearlyStep = "${text.trim()} — 1-yillik bosqich",
-                weekTask = "${text.trim()}: birinchi 45 daqiqalik qadam"
+                yearlyStep = I18n.current.aiYearlyStep(text.trim()),
+                weekTask = I18n.current.aiWeekTask(text.trim())
             )
             setState {
                 copy(
@@ -90,7 +92,7 @@ class AiCoachStore(
             setState {
                 copy(
                     pendingDraft = null,
-                    messages = messages + ChatBubble(false, "Taklif qabul qilindi va maqsad hamda haftalik vazifa saqlandi!")
+                    messages = messages + ChatBubble(false, I18n.current.aiAccepted)
                 )
             }
         }
@@ -103,7 +105,7 @@ fun AiCoachScreen(store: AiCoachStore) {
     var input by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("AI murabbiy", style = MaterialTheme.typography.headlineLarge)
+        Text(LocalStrings.current.aiTitle, style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(10.dp))
 
         LazyColumn(
@@ -121,14 +123,14 @@ fun AiCoachScreen(store: AiCoachStore) {
             state.pendingDraft?.let { draft ->
                 item {
                     UfqCard(containerColor = UfqColors.Paper) {
-                        UfqBadge(text = "AI taklifi · Tasdiqlash kutilmoqda", backgroundColor = UfqColors.Sun)
+                        UfqBadge(text = LocalStrings.current.aiPendingBadge, backgroundColor = UfqColors.Sun)
                         Spacer(Modifier.height(8.dp))
-                        Text("Yillik maqsad: ${draft.yearlyStep}", style = MaterialTheme.typography.titleMedium)
-                        Text("1-hafta vazifasi: ${draft.weekTask}", style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
+                        Text(LocalStrings.current.aiYearlyGoal(draft.yearlyStep), style = MaterialTheme.typography.titleMedium)
+                        Text(LocalStrings.current.aiFirstWeekTask(draft.weekTask), style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            UfqPillButton(text = "Qabul qilish", onClick = { store.onIntent(AiIntent.AcceptDraft) }, containerColor = UfqColors.Teal)
-                            OutlinedButton(onClick = { store.onIntent(AiIntent.RejectDraft) }) { Text("Rad etish") }
+                            UfqPillButton(text = LocalStrings.current.accept, onClick = { store.onIntent(AiIntent.AcceptDraft) }, containerColor = UfqColors.Teal)
+                            OutlinedButton(onClick = { store.onIntent(AiIntent.RejectDraft) }) { Text(LocalStrings.current.reject) }
                         }
                     }
                 }
@@ -140,11 +142,11 @@ fun AiCoachScreen(store: AiCoachStore) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("Maqsad yoki savol yozing...") },
+                placeholder = { Text(LocalStrings.current.aiInputHint) },
                 modifier = Modifier.weight(1f)
             )
             UfqPillButton(
-                text = "Yuborish",
+                text = LocalStrings.current.send,
                 onClick = {
                     store.onIntent(AiIntent.SendMessage(input))
                     input = ""

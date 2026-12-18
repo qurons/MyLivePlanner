@@ -1,5 +1,7 @@
 package uz.mylive.planner.feature.today
 
+import uz.mylive.planner.core.designsystem.i18n.LocalStrings
+import uz.mylive.planner.core.designsystem.i18n.I18n
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import androidx.compose.foundation.clickable
@@ -33,7 +35,7 @@ data class TodayUiState(
     val dailySafeSpend: Double = 120_000.0,
     val syncStatus: SyncStatus = SyncStatus.SYNCED,
     val pendingOutboxCount: Int = 0,
-    val aiTip: String = "Bugun Q2 (muhim, shoshilinch emas) 1 ta katta toshni soat 09:00 da yakunlang."
+    val aiTip: String? = null
 )
 
 sealed interface TodayIntent {
@@ -140,8 +142,8 @@ fun TodayScreen(store: TodayStore) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Bugun", style = MaterialTheme.typography.headlineLarge)
-                        Text("Kun fokusi va tezkor ijro", style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
+                        Text(LocalStrings.current.todayTitle, style = MaterialTheme.typography.headlineLarge)
+                        Text(LocalStrings.current.todaySubtitle, style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
                     }
                     UfqBadge(
                         text = when (state.syncStatus) {
@@ -158,10 +160,10 @@ fun TodayScreen(store: TodayStore) {
 
             item {
                 UfqNightCard {
-                    Text("Kun fokusi (MIT)", style = MaterialTheme.typography.titleMedium, color = UfqColors.Gold)
+                    Text(LocalStrings.current.mitTitle, style = MaterialTheme.typography.titleMedium, color = UfqColors.Gold)
                     Spacer(Modifier.height(10.dp))
                     if (state.mitTasks.isEmpty()) {
-                        Text("Bugun uchun muhim vazifa qoʻshing (+ tugmasi)", color = Color.White.copy(alpha = 0.75f))
+                        Text(LocalStrings.current.mitEmpty, color = Color.White.copy(alpha = 0.75f))
                     } else {
                         state.mitTasks.forEach { task ->
                             Row(
@@ -179,7 +181,7 @@ fun TodayScreen(store: TodayStore) {
                                 Spacer(Modifier.width(8.dp))
                                 Column {
                                     Text(task.title, fontWeight = FontWeight.Medium)
-                                    Text("${task.durationMin} daq · ${task.quadrant}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+                                    Text(LocalStrings.current.minutesQuadrant(task.durationMin, task.quadrant), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
                                 }
                             }
                         }
@@ -190,14 +192,14 @@ fun TodayScreen(store: TodayStore) {
             item {
                 UfqCard {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Bugungi odatlar", style = MaterialTheme.typography.titleMedium)
+                        Text(LocalStrings.current.todayHabits, style = MaterialTheme.typography.titleMedium)
                         TextButton(onClick = { showHabitWizard = true }) {
-                            Text("+ Odat", color = UfqColors.SunDark)
+                            Text(LocalStrings.current.addHabit, color = UfqColors.SunDark)
                         }
                     }
                     Spacer(Modifier.height(4.dp))
                     if (state.habits.isEmpty()) {
-                        Text("Hali odatlar qoʻshilmagan", color = UfqColors.Ink2)
+                        Text(LocalStrings.current.noHabits, color = UfqColors.Ink2)
                     } else {
                         state.habits.forEach { habit ->
                             Row(
@@ -216,11 +218,11 @@ fun TodayScreen(store: TodayStore) {
                                     Column {
                                         Text(habit.title, fontWeight = FontWeight.Medium)
                                         habit.minimalVersion?.let {
-                                            Text("2 daq: $it", style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                                            Text(LocalStrings.current.twoMinuteVersion(it), style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
                                         }
                                     }
                                 }
-                                UfqBadge(text = "${habit.streakCurrent} kun", backgroundColor = UfqColors.Gold, contentColor = UfqColors.Ink)
+                                UfqBadge(text = LocalStrings.current.streakDays(habit.streakCurrent), backgroundColor = UfqColors.Gold, contentColor = UfqColors.Ink)
                             }
                         }
                     }
@@ -229,7 +231,7 @@ fun TodayScreen(store: TodayStore) {
 
             if (state.goals.isNotEmpty()) {
                 item {
-                    Text("Faol maqsadlar", style = MaterialTheme.typography.titleMedium)
+                    Text(LocalStrings.current.activeGoals, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(state.goals) { goal ->
@@ -249,15 +251,15 @@ fun TodayScreen(store: TodayStore) {
 
             item {
                 UfqCard {
-                    Text("Bugungi moliya", style = MaterialTheme.typography.titleMedium)
+                    Text(LocalStrings.current.todayMoney, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text("Bugungi xarajat", style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                            Text(LocalStrings.current.todaySpent, style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
                             Text(MoneyFormatter.format(state.todayExpense), style = MaterialTheme.typography.titleLarge, color = UfqColors.SunDark)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("Bugun ruxsat etilgan", style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                            Text(LocalStrings.current.todayAllowed, style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
                             Text(MoneyFormatter.format(state.dailySafeSpend), style = MaterialTheme.typography.titleLarge, color = UfqColors.Teal)
                         }
                     }
@@ -266,9 +268,9 @@ fun TodayScreen(store: TodayStore) {
 
             item {
                 UfqCard(containerColor = UfqColors.Paper) {
-                    Text("AI murabbiy maslahati", style = MaterialTheme.typography.labelMedium, color = UfqColors.SunDark)
+                    Text(LocalStrings.current.coachTipTitle, style = MaterialTheme.typography.labelMedium, color = UfqColors.SunDark)
                     Spacer(Modifier.height(4.dp))
-                    Text(state.aiTip, style = MaterialTheme.typography.bodyMedium)
+                    Text(state.aiTip ?: LocalStrings.current.coachTipDefault, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -277,12 +279,12 @@ fun TodayScreen(store: TodayStore) {
     if (showQuickAdd) {
         AlertDialog(
             onDismissRequest = { showQuickAdd = false },
-            title = { Text("Tezkor vazifa qoʻshish") },
+            title = { Text(LocalStrings.current.quickAddTask) },
             text = {
                 OutlinedTextField(
                     value = quickTitle,
                     onValueChange = { quickTitle = it },
-                    label = { Text("Vazifa nomi") },
+                    label = { Text(LocalStrings.current.taskName) },
                     singleLine = true
                 )
             },
@@ -291,10 +293,10 @@ fun TodayScreen(store: TodayStore) {
                     store.onIntent(TodayIntent.QuickAddTask(quickTitle))
                     quickTitle = ""
                     showQuickAdd = false
-                }) { Text("Saqlash") }
+                }) { Text(LocalStrings.current.save) }
             },
             dismissButton = {
-                TextButton(onClick = { showQuickAdd = false }) { Text("Bekor") }
+                TextButton(onClick = { showQuickAdd = false }) { Text(LocalStrings.current.cancel) }
             }
         )
     }
@@ -304,7 +306,7 @@ fun TodayScreen(store: TodayStore) {
             onDismissRequest = { showHabitWizard = false },
             text = { HabitWizardCard(db = store.db, onCreated = { showHabitWizard = false }) },
             confirmButton = {
-                TextButton(onClick = { showHabitWizard = false }) { Text("Yopish") }
+                TextButton(onClick = { showHabitWizard = false }) { Text(LocalStrings.current.close) }
             }
         )
     }

@@ -60,14 +60,19 @@ public enum ErrorCode {
         return code;
     }
 
-    public String localizedTitle(String locale) {
-        if (locale == null) {
+    /**
+     * Title in the caller's language from an Accept-Language value such as "ru-RU,ru;q=0.9,en".
+     * No header means Uzbek (the home market); a language we do not translate gets English.
+     */
+    public String localizedTitle(String acceptLanguage) {
+        if (acceptLanguage == null || acceptLanguage.isBlank()) {
             return titleUz;
         }
-        return switch (locale.toLowerCase()) {
-            case "ru", "ru-ru" -> titleRu;
-            case "en", "en-us" -> titleEn;
-            default -> titleUz;
+        String first = acceptLanguage.split(",")[0].split(";")[0].trim().toLowerCase();
+        String lang = first.split("[-_]")[0];
+        return switch (lang) {
+            case "uz" -> titleUz;
+            case "ru" -> titleRu;
+            default -> titleEn;
         };
-    }
-}
+    }}

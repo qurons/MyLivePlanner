@@ -17,6 +17,15 @@ import org.koin.core.KoinApplication
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
 import uz.mylive.planner.core.common.UuidV7
+import uz.mylive.planner.core.common.InMemoryPreferenceStore
+import uz.mylive.planner.core.common.PreferenceStore
+import uz.mylive.planner.core.designsystem.i18n.AppLanguage
+import uz.mylive.planner.core.designsystem.i18n.AppStrings
+import uz.mylive.planner.core.designsystem.i18n.LocalStrings
+import uz.mylive.planner.core.designsystem.i18n.ProvideStrings
+import uz.mylive.planner.core.network.ProfilePatchDto
+import androidx.compose.ui.text.intl.Locale
+import kotlinx.coroutines.launch
 import uz.mylive.planner.core.database.*
 import uz.mylive.planner.core.designsystem.UfqColors
 import uz.mylive.planner.core.designsystem.UfqTheme
@@ -39,24 +48,39 @@ import uz.mylive.planner.feature.planner.PlannerStore
 import uz.mylive.planner.feature.today.TodayScreen
 import uz.mylive.planner.feature.today.TodayStore
 
-enum class MainTab(val label: String) {
-    TODAY("Bugun"),
-    PLANNER("Reja"),
-    GOALS("Maqsadlar"),
-    FINANCE("Moliya"),
-    AI("AI")
+enum class MainTab {
+    TODAY, PLANNER, GOALS, FINANCE, AI;
+
+    fun label(s: AppStrings): String = when (this) {
+        TODAY -> s.tabToday
+        PLANNER -> s.tabPlanner
+        GOALS -> s.tabGoals
+        FINANCE -> s.tabFinance
+        AI -> s.tabAi
+    }
 }
+
+private const val PREF_LANGUAGE = "language"
+private const val PREF_DARK = "dark_theme"
+private const val PREF_AI_FINANCE = "ai_finance_consent"
+
+/** The saved choice, else the device language when supported, else English. */
+fun initialLanguage(prefs: PreferenceStore, deviceTag: String): AppLanguage =
+    prefs.get(PREF_LANGUAGE)?.let { saved -> AppLanguage.entries.firstOrNull { it.name == saved } }
+        ?: AppLanguage.fromTag(deviceTag)
 
 fun initPlannerKoin(
     db: PlannerDatabase,
     baseUrl: String,
     tokenStore: TokenStore = InMemoryTokenStore(),
-    google: GoogleIdTokenProvider? = null
+    google: GoogleIdTokenProvider? = null,
+    prefs: PreferenceStore = InMemoryPreferenceStore()
 ): KoinApplication {
     return startKoin {
         modules(
             module {
                 single { db }
+                single { prefs }
                 single { PlannerApiClient(baseUrl = baseUrl, tokenStore = tokenStore) }
                 single {
                     SyncEngine(
@@ -83,8 +107,16 @@ fun LivePlannerRootApp(
     val db = remember { koin.koin.get<PlannerDatabase>() }
     var onboarded by remember { mutableStateOf(skipOnboarding || koin.koin.get<PlannerApiClient>().isSignedIn) }
     var activeTab by remember { mutableStateOf(MainTab.TODAY) }
-    var darkTheme by remember { mutableStateOf(false) }
-    var aiFinanceConsent by remember { mutableStateOf(false) }
+    val prefs = remember { koin.koin.get<PreferenceStore>() }
+    val api = remember { koin.koin.get<PlannerApiClient>() }
+    val scope = rememberCoroutineScope()
+    var language by remember { mutableStateOf(initialLanguage(prefs, Locale.current.language)) }
+    var darkTheme by remember { mutableStateOf(prefs.get(PREF_DARK) == "true") }
+    var aiFinanceConsent by remember { mutableStateOf(prefs.get(PREF_AI_FINANCE) == "true") }
+    // The server answers (AI replies, errors) in the profile language and keeps the AI consent.
+    fun pushProfile(patch: ProfilePatchDto) {
+        if (api.isSignedIn) scope.launch { runCatching { api.updateProfile(patch) } }
+    }
     var showSettings by remember { mutableStateOf(false) }
 
     LaunchedEffect(onboarded) {
@@ -92,6 +124,13 @@ fun LivePlannerRootApp(
         if (onboarded) runCatching { koin.koin.get<SyncEngine>().synchronize() }
     }
 
+    LaunchedEffect(onboarded) {
+        if (onboarded) pushProfile(ProfilePatchDto(locale = language.tag))
+    }
+
+    api.languageTag = language.tag
+    ProvideStrings(language) {
+    val strings = LocalStrings.current
     UfqTheme(darkTheme = darkTheme) {
         if (!onboarded) {
             OnboardingScreen(
@@ -116,7 +155,7 @@ fun LivePlannerRootApp(
                                 .clickable { showSettings = true },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("KB", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text("⚙", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         }
                     }
                 },
@@ -129,14 +168,14 @@ fun LivePlannerRootApp(
                                 onClick = { activeTab = tab },
                                 icon = {
                                     Text(
-                                        text = tab.label.take(1),
+                                        text = tab.label(strings).take(1),
                                         fontWeight = FontWeight.Bold,
                                         color = if (selected) UfqColors.Sun else UfqColors.Ink2
                                     )
                                 },
                                 label = {
                                     Text(
-                                        text = tab.label,
+                                        text = tab.label(strings),
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (selected) UfqColors.SunDark else UfqColors.Ink2
                                     )
@@ -164,24 +203,46 @@ fun LivePlannerRootApp(
         if (showSettings) {
             AlertDialog(
                 onDismissRequest = { showSettings = false },
-                title = { Text("Profil va sozlamalar") },
+                title = { Text(strings.settingsTitle) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Qorongʻi mavzu")
-                            Switch(checked = darkTheme, onCheckedChange = { darkTheme = it })
+                            Text(strings.darkTheme)
+                            Switch(checked = darkTheme, onCheckedChange = {
+                                darkTheme = it
+                                prefs.put(PREF_DARK, it.toString())
+                            })
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("AI ga moliya roziligi")
-                            Switch(checked = aiFinanceConsent, onCheckedChange = { aiFinanceConsent = it })
+                            Text(strings.aiFinanceConsent)
+                            Switch(checked = aiFinanceConsent, onCheckedChange = {
+                                aiFinanceConsent = it
+                                prefs.put(PREF_AI_FINANCE, it.toString())
+                                pushProfile(ProfilePatchDto(aiFinanceConsent = it))
+                            })
+                        }
+                        Text(strings.languageLabel, style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppLanguage.entries.forEach { option ->
+                                FilterChip(
+                                    selected = option == language,
+                                    onClick = {
+                                        language = option
+                                        prefs.put(PREF_LANGUAGE, option.name)
+                                        pushProfile(ProfilePatchDto(locale = option.tag))
+                                    },
+                                    label = { Text(option.nativeName) }
+                                )
+                            }
                         }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showSettings = false }) { Text("Yopish") }
+                    TextButton(onClick = { showSettings = false }) { Text(strings.close) }
                 }
             )
         }
+    }
     }
 }
 
