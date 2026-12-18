@@ -71,6 +71,8 @@ data class AppStrings(
     val savingsGoals: String,
     val perMonthNeeded: (String) -> String,
     val cashAccount: String,
+    val noBudgets: String,
+    val noSavingsGoals: String,
     // Goals
     val goalsTitle: String,
     val addGoal: String,
@@ -80,6 +82,12 @@ data class AppStrings(
     val newGoal: String,
     val goalName: String,
     val goalWhy: String,
+    val noLifeAreas: String,
+    val noVisionYet: String,
+    val noOdyssey: String,
+    val odysseyVariant: (Int) -> String,
+    val odysseyScores: (Int, Int, Int, Int) -> String,
+    val chosen: String,
     // Habits
     val habitBuilderTitle: String,
     val habitName: String,

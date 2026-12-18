@@ -19,10 +19,17 @@ import uz.mylive.planner.core.common.UuidV7
 import uz.mylive.planner.core.database.*
 import uz.mylive.planner.core.designsystem.*
 import uz.mylive.planner.core.sync.SyncEngine
+import uz.mylive.planner.core.network.PlannerApiClient
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
+import kotlinx.datetime.todayIn
 
 data class CategoryBudgetItem(val category: String, val spent: Double, val limit: Double)
 
-data class SavingsGoalItem(val title: String, val current: Double, val target: Double, val monthlyRequired: Double)
+data class SavingsGoalItem(val title: String, val current: Double, val target: Double, val monthlyRequired: Double?)
 
 data class FinanceUiState(
     val accounts: List<AccountEntity> = emptyList(),
@@ -30,15 +37,9 @@ data class FinanceUiState(
     val totalBalanceUzs: Double = 0.0,
     val monthExpenseUzs: Double = 0.0,
     val selectedTab: Int = 0, // 0 = Tranzaksiyalar, 1 = Byudjet va Jamg'arma
-    val budgets: List<CategoryBudgetItem> = listOf(
-        CategoryBudgetItem("Oziq-ovqat", 920_000.0, 1_100_000.0),
-        CategoryBudgetItem("Transport", 280_000.0, 450_000.0),
-        CategoryBudgetItem("Taʼlim", 350_000.0, 500_000.0)
-    ),
-    val savingsGoals: List<SavingsGoalItem> = listOf(
-        SavingsGoalItem("Klinika boshlangʻich kapitali", 45_000_000.0, 500_000_000.0, 2_100_000.0),
-        SavingsGoalItem("Zaxira jamgʻarma (6 oylik)", 12_000_000.0, 30_000_000.0, 1_500_000.0)
-    )
+    val budgets: List<CategoryBudgetItem> = emptyList(),
+    val savingsGoals: List<SavingsGoalItem> = emptyList(),
+    val planLoaded: Boolean = false,
 )
 
 sealed interface FinanceIntent {
@@ -49,8 +50,31 @@ sealed interface FinanceIntent {
 
 class FinanceStore(
     private val db: PlannerDatabase,
-    private val syncEngine: SyncEngine
+    private val syncEngine: SyncEngine,
+    private val api: PlannerApiClient? = null,
 ) : MviStore<FinanceUiState, FinanceIntent, Unit>(FinanceUiState()) {
+
+    /** Budgets and savings goals live on the server; offline the last loaded copy stays on screen. */
+    private fun refreshPlan() {
+        val client = api?.takeIf { it.isSignedIn } ?: return
+        scope.launch {
+            runCatching {
+                val tz = TimeZone.currentSystemDefault()
+                val today = kotlin.time.Clock.System.todayIn(tz)
+                val monthStart = LocalDate(today.year, today.month, 1)
+                val nextMonth = monthStart.plus(1, DateTimeUnit.MONTH)
+                val period = monthStart.toString().take(7)
+                val budgets = client.budgets(period)
+                val txs = if (budgets.isEmpty()) emptyList() else client.transactions(
+                    monthStart.atStartOfDayIn(tz).toString(), nextMonth.atStartOfDayIn(tz).toString()
+                )
+                val categories = if (budgets.isEmpty()) emptyList() else client.categories()
+                buildBudgetItems(budgets, categories, txs) to buildSavingsItems(client.savingsGoals(), today)
+            }.onSuccess { (budgets, savings) ->
+                setState { copy(budgets = budgets, savingsGoals = savings, planLoaded = true) }
+            }
+        }
+    }
 
     init {
         scope.launch {
@@ -72,7 +96,10 @@ class FinanceStore(
 
     override fun onIntent(intent: FinanceIntent) {
         when (intent) {
-            is FinanceIntent.SelectTab -> setState { copy(selectedTab = intent.tab) }
+            is FinanceIntent.SelectTab -> {
+                setState { copy(selectedTab = intent.tab) }
+                if (intent.tab == 1) refreshPlan()
+            }
             is FinanceIntent.AddQuickExpense -> scope.launch {
                 recordTransaction(intent.note, intent.amount, if (intent.isIncome) "INCOME" else "EXPENSE")
             }
@@ -231,8 +258,11 @@ fun FinanceScreen(store: FinanceStore) {
             item {
                 Text(LocalStrings.current.monthlyBudgets, style = MaterialTheme.typography.titleMedium)
             }
+            if (state.budgets.isEmpty()) item {
+                Text(LocalStrings.current.noBudgets, style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
+            }
             items(state.budgets) { b ->
-                val ratio = (b.spent / b.limit).toFloat().coerceIn(0f, 1f)
+                val ratio = if (b.limit > 0) (b.spent / b.limit).toFloat().coerceIn(0f, 1f) else 1f
                 val barColor = when {
                     ratio >= 1f -> UfqColors.Red
                     ratio >= 0.8f -> UfqColors.Gold
@@ -256,18 +286,28 @@ fun FinanceScreen(store: FinanceStore) {
             item {
                 Text(LocalStrings.current.savingsGoals, style = MaterialTheme.typography.titleMedium)
             }
+            if (state.savingsGoals.isEmpty()) item {
+                Text(LocalStrings.current.noSavingsGoals, style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
+            }
             items(state.savingsGoals) { sg ->
-                val ratio = (sg.current / sg.target).toFloat().coerceIn(0f, 1f)
+                val ratio = if (sg.target > 0) (sg.current / sg.target).toFloat().coerceIn(0f, 1f) else 0f
                 UfqCard {
                     Text(sg.title, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     UfqProgressBar(progress = ratio, color = UfqColors.Blue)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        LocalStrings.current.perMonthNeeded(MoneyFormatter.format(sg.monthlyRequired)),
+                        "${MoneyFormatter.format(sg.current)} / ${MoneyFormatter.format(sg.target)}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = UfqColors.Teal
+                        color = UfqColors.Ink2
                     )
+                    sg.monthlyRequired?.let { perMonth ->
+                        Text(
+                            LocalStrings.current.perMonthNeeded(MoneyFormatter.format(perMonth)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = UfqColors.Teal
+                        )
+                    }
                 }
             }
         }

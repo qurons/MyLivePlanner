@@ -91,8 +91,8 @@ fun initPlannerKoin(
                 single { AuthStore(get(), google) }
                 single { TodayStore(get(), get()) }
                 single { PlannerStore(get()) }
-                single { GoalsStore(get(), get()) }
-                single { FinanceStore(get(), get()) }
+                single { GoalsStore(get(), get(), get()) }
+                single { FinanceStore(get(), get(), get()) }
                 single { AiCoachStore(get(), get()) }
             }
         )

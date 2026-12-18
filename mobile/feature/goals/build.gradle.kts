@@ -21,11 +21,16 @@ kotlin {
             implementation(project(":core:designsystem"))
             implementation(project(":core:database"))
             implementation(project(":core:sync"))
+            implementation(project(":core:network"))
+            implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.json)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
         }
     }
 }

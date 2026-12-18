@@ -18,22 +18,15 @@ import uz.mylive.planner.core.database.GoalEntity
 import uz.mylive.planner.core.database.PlannerDatabase
 import uz.mylive.planner.core.designsystem.*
 import uz.mylive.planner.core.sync.SyncEngine
+import uz.mylive.planner.core.network.PlannerApiClient
 
-data class LifeAreaItem(val name: String, val score: Int, val horizon: String)
+data class LifeAreaItem(val name: String, val score: Int?, val horizon: String?)
 
 data class GoalsUiState(
     val goals: List<GoalEntity> = emptyList(),
-    val selectedTab: Int = 0, // 0 = Daraxt, 1 = Hayot xaritasi, 2 = Odisseya
-    val lifeAreas: List<LifeAreaItem> = listOf(
-        LifeAreaItem("Salomatlik", 7, "2046: Har kuni faol va baquvvat"),
-        LifeAreaItem("Oila va munosabatlar", 8, "2046: Ahil va iliq oila"),
-        LifeAreaItem("Karyera / Biznes", 7, "2046: Xalqaro mahsulot yaratish"),
-        LifeAreaItem("Moliya", 6, "2046: Moliyaviy erkinlik va kapital"),
-        LifeAreaItem("Taʼlim va oʻsish", 8, "2046: Doimiy izlanish va ustozlik"),
-        LifeAreaItem("Maʼnaviyat", 7, "2046: Ichki xotirjamlik"),
-        LifeAreaItem("Dam olish va hobbi", 5, "2046: Sayohat va ijod"),
-        LifeAreaItem("Jamiyat", 6, "2046: Foydali ijtimoiy loyihalar")
-    )
+    val selectedTab: Int = 0, // 0 = tree, 1 = life map, 2 = Odyssey
+    val lifeAreas: List<LifeAreaItem> = emptyList(),
+    val odyssey: List<OdysseyItem> = emptyList(),
 )
 
 sealed interface GoalsIntent {
@@ -43,8 +36,22 @@ sealed interface GoalsIntent {
 
 class GoalsStore(
     private val db: PlannerDatabase,
-    private val syncEngine: SyncEngine
+    private val syncEngine: SyncEngine,
+    private val api: PlannerApiClient? = null,
 ) : MviStore<GoalsUiState, GoalsIntent, Unit>(GoalsUiState()) {
+
+    /** Life areas, wheel scores, visions and Odyssey plans come from the server; offline the last copy stays. */
+    private fun refresh(tab: Int) {
+        val client = api?.takeIf { it.isSignedIn } ?: return
+        scope.launch {
+            when (tab) {
+                1 -> runCatching { buildLifeMap(client.lifeAreas(), client.lifeWheel(), client.visions()) }
+                    .onSuccess { setState { copy(lifeAreas = it) } }
+                2 -> runCatching { buildOdyssey(client.odysseyPlans()) }
+                    .onSuccess { setState { copy(odyssey = it) } }
+            }
+        }
+    }
 
     init {
         scope.launch {
@@ -56,7 +63,10 @@ class GoalsStore(
 
     override fun onIntent(intent: GoalsIntent) {
         when (intent) {
-            is GoalsIntent.SelectTab -> setState { copy(selectedTab = intent.tab) }
+            is GoalsIntent.SelectTab -> {
+                setState { copy(selectedTab = intent.tab) }
+                refresh(intent.tab)
+            }
             is GoalsIntent.CreateGoal -> scope.launch {
                 if (intent.title.isBlank()) return@launch
                 val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -129,31 +139,45 @@ fun GoalsScreen(store: GoalsStore) {
                 }
             }
             1 -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (state.lifeAreas.isEmpty()) item {
+                    Text(LocalStrings.current.noLifeAreas, style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
+                }
                 items(state.lifeAreas) { area ->
                     UfqCard {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(area.name, style = MaterialTheme.typography.titleMedium)
-                            UfqBadge(text = "${area.score}/10", backgroundColor = UfqColors.Teal)
+                            area.score?.let { UfqBadge(text = "$it/10", backgroundColor = UfqColors.Teal) }
+                        }
+                        area.score?.let {
+                            Spacer(Modifier.height(6.dp))
+                            UfqProgressBar(progress = it / 10f)
                         }
                         Spacer(Modifier.height(6.dp))
-                        UfqProgressBar(progress = area.score / 10f)
-                        Spacer(Modifier.height(6.dp))
-                        Text(area.horizon, style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
+                        Text(
+                            area.horizon ?: LocalStrings.current.noVisionYet,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = UfqColors.Ink2
+                        )
                     }
                 }
             }
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(
-                    listOf(
-                        "1-variant: Hozirgi yoʻl — Texnik yetakchi va oilaviy barqarorlik",
-                        "2-variant: Agar hozirgi ish boʻlmasa — Oʻz EdTech startapini qurish",
-                        "3-variant: Pul va fikrlar toʻsiq boʻlmasa — Tadqiqot va ustozlik"
-                    )
-                ) { planTitle ->
+                if (state.odyssey.isEmpty()) item {
+                    Text(LocalStrings.current.noOdyssey, style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
+                }
+                items(state.odyssey) { plan ->
                     UfqCard {
-                        Text(planTitle, style = MaterialTheme.typography.titleMedium)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(LocalStrings.current.odysseyVariant(plan.variant), style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                            if (plan.chosen) UfqBadge(text = LocalStrings.current.chosen, backgroundColor = UfqColors.Teal)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(plan.title, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(6.dp))
-                        Text("Resurs: 75% · Yoqimlilik: 85% · Ishonch: 70% · Uygʻunlik: 90%", color = UfqColors.Ink2)
+                        Text(
+                            LocalStrings.current.odysseyScores(plan.resources, plan.likeability, plan.confidence, plan.coherence),
+                            color = UfqColors.Ink2
+                        )
                     }
                 }
             }

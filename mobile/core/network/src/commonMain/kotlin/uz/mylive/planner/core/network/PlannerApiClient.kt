@@ -180,6 +180,22 @@ class PlannerApiClient(
         }
     }
 
+    suspend fun categories(): List<CategoryDto> = get("categories")
+    suspend fun budgets(periodMonth: String): List<BudgetDto> = get("budgets/$periodMonth")
+    suspend fun transactions(fromIso: String, toIso: String): List<RemoteTransactionDto> =
+        get("transactions?from=$fromIso&to=$toIso")
+    suspend fun savingsGoals(): List<SavingsGoalDto> = get("savings-goals")
+    suspend fun lifeAreas(): List<LifeAreaDto> = get("me/life-areas")
+    suspend fun lifeWheel(): List<LifeWheelScoreDto> = get("me/life-wheel")
+    suspend fun visions(): List<VisionDto> = get("visions")
+    suspend fun odysseyPlans(): List<OdysseyPlanDto> = get("odyssey-plans")
+
+    private suspend inline fun <reified T> get(path: String): T =
+        authed {
+            method = HttpMethod.Get
+            url("$baseUrl/$path")
+        }.body()
+
     suspend fun aiParse(text: String): AiSuggestionDto =
         authed {
             method = HttpMethod.Post
