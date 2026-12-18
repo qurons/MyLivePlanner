@@ -263,6 +263,11 @@ public class ProfileService implements ProfileApi {
     }
 
     @Override
+    public String getLocale(UUID userId) {
+        return getOrCreateProfile(userId).getLocale();
+    }
+
+    @Override
     public boolean hasAiFinanceConsent(UUID userId) {
         return getOrCreateProfile(userId).isAiFinanceConsent();
     }

@@ -70,6 +70,9 @@ app:
   auth:
     # Phone (SMS OTP) sign-in. Off until an SMS provider is connected.
     otp-enabled: ${OTP_ENABLED:false}
+  push:
+    # Firebase service account JSON, base64 on one line. Empty: pushes wait in notification_jobs.
+    fcm-service-account-json-base64: ${FCM_SERVICE_ACCOUNT_JSON_BASE64:}
   billing:
     google-play:
       package-name: ${GOOGLE_PLAY_PACKAGE_NAME:}

@@ -11,5 +11,7 @@ public interface UserDeviceRepository extends JpaRepository<UserDevice, UUID> {
 
     List<UserDevice> findAllByUserIdAndDeletedAtIsNull(UUID userId);
 
+    List<UserDevice> findAllByFcmToken(String fcmToken);
+
     Optional<UserDevice> findByIdAndUserIdAndDeletedAtIsNull(UUID id, UUID userId);
 }

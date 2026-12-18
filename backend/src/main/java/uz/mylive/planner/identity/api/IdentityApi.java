@@ -28,4 +28,10 @@ public interface IdentityApi {
     void updatePlan(UUID userId, String plan);
 
     void revokeAllSessions(UUID userId);
+
+    /** FCM registration tokens of the user's active devices. */
+    List<String> pushTokens(UUID userId);
+
+    /** Forgets a token that FCM reported as no longer registered. */
+    void forgetPushToken(String token);
 }

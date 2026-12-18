@@ -23,6 +23,9 @@ public interface ProfileApi {
 
     String getBaseCurrency(UUID userId);
 
+    /** "uz-Latn", "ru" or "en". */
+    String getLocale(UUID userId);
+
     boolean hasAiFinanceConsent(UUID userId);
 
     /** True when the role exists, is not deleted and belongs to the user. */

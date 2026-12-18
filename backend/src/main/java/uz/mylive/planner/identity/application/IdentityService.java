@@ -139,6 +139,23 @@ public class IdentityService implements IdentityApi {
 
     @Transactional
     public UserDevice registerDevice(UUID userId, String platform, String deviceName, String fcmToken, String appVersion) {
+        // A push token belongs to one app install. If it was registered before (same phone, other
+        // account, or an earlier launch), keep one row for this user and take it from everyone else,
+        // so nobody receives another account's notifications.
+        UserDevice own = null;
+        for (UserDevice d : deviceRepository.findAllByFcmToken(fcmToken)) {
+            if (own == null && d.getUserId().equals(userId) && d.getDeletedAt() == null) {
+                own = d;
+            } else {
+                d.setFcmToken(null);
+            }
+        }
+        if (own != null) {
+            if (deviceName != null) own.setDeviceName(deviceName);
+            if (appVersion != null) own.setAppVersion(appVersion);
+            own.setLastSeenAt(Instant.now());
+            return own;
+        }
         return registerOrTouchDevice(userId, platform, deviceName, fcmToken, appVersion);
     }
 
@@ -202,6 +219,22 @@ public class IdentityService implements IdentityApi {
     @Transactional
     public void revokeAllSessions(UUID userId) {
         refreshTokenRepository.revokeAllForUser(userId, Instant.now());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> pushTokens(UUID userId) {
+        return deviceRepository.findAllByUserIdAndDeletedAtIsNull(userId).stream()
+                .map(UserDevice::getFcmToken)
+                .filter(t -> t != null && !t.isBlank())
+                .distinct()
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void forgetPushToken(String token) {
+        deviceRepository.findAllByFcmToken(token).forEach(d -> d.setFcmToken(null));
     }
 
     private User createUser(String phone, String email, User.AuthProvider provider, String googleSub, String locale) {

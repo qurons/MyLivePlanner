@@ -8,4 +8,6 @@ import java.util.UUID;
 
 public interface NotificationJobRepository extends JpaRepository<NotificationJob, UUID> {
     List<NotificationJob> findAllByUserIdOrderBySendAtDesc(UUID userId);
+
+    List<NotificationJob> findTop100ByStatusAndSendAtLessThanEqualOrderBySendAtAsc(String status, java.time.Instant now);
 }
