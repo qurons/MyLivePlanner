@@ -1,0 +1,3 @@
+# Daily production DB backup, 02:30 UTC (07:30 Tashkent). Installed in the
+# ubuntu user's crontab on the VPS; see infra/DEPLOY.md "Database backups".
+30 2 * * * /opt/mylive/app/infra/backup/backup.sh >> /opt/mylive/backups/backup.log 2>&1

@@ -41,6 +41,26 @@ Prometheus evaluates `infra/monitoring/alerts.yml` and sends firing alerts to `m
 ssh mlp-vps 'cd /opt/mylive/app/infra && sudo docker compose -f docker-compose.prod.yml --env-file /opt/mylive/.env up -d --force-recreate --no-deps prometheus alertmanager'
 ```
 
+## Database backups
+
+Scripts and details: [`infra/backup/`](backup/README.md). Dumps go to `/opt/mylive/backups/` (mode 700, outside the git checkout), one a day at 02:30 UTC from the `ubuntu` user's crontab; 7 days are kept. Log: `/opt/mylive/backups/backup.log`.
+
+```bash
+# Install or update the cron line (replaces only the ubuntu user's crontab, which holds nothing else)
+ssh mlp-vps 'crontab /opt/mylive/app/infra/backup/crontab.txt && crontab -l'
+# Backup now, list, and prove the newest dump restores (throwaway container, production is only read)
+ssh mlp-vps '/opt/mylive/app/infra/backup/backup.sh manual && ls -lh /opt/mylive/backups'
+ssh mlp-vps '/opt/mylive/app/infra/backup/verify-restore.sh'
+```
+
+Restore into production (replaces live data; asks you to type the DB name, keeps a `prerestore` dump first, stops and restarts the backend):
+
+```bash
+ssh -t mlp-vps '/opt/mylive/app/infra/backup/restore.sh /opt/mylive/backups/mylive-daily-<UTC>.dump'
+```
+
+Run `verify-restore.sh` after any Postgres image upgrade. Backups sit on the VPS disk only; an off-site copy is not set up yet.
+
 ## Caddy note
 
 The microide Caddy container bind-mounts a single file, and the host file has since been replaced, so the container still sees an older copy. Its live config was therefore reloaded from `/tmp/Caddyfile.live` inside the container: the running config plus only the `planner.mosin.uz` block. The host file also contains the same block, so it stays in place when microide restarts Caddy. Do not reload Caddy from the host file without the microide owner's OK: it carries an unapplied microide change.
