@@ -10,4 +10,8 @@ import java.util.UUID;
 public interface PlanPeriodRepository extends JpaRepository<PlanPeriod, UUID> {
     Optional<PlanPeriod> findByUserIdAndPeriodTypeAndPeriodStartAndDeletedAtIsNull(
             UUID userId, PlanPeriod.PeriodType periodType, LocalDate periodStart);
+
+    /** Includes a deleted row: (user, type, start) is unique whether deleted or not. */
+    Optional<PlanPeriod> findByUserIdAndPeriodTypeAndPeriodStart(
+            UUID userId, PlanPeriod.PeriodType periodType, LocalDate periodStart);
 }

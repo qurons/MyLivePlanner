@@ -61,7 +61,8 @@ data class AccountEntity(
     val type: String = "CASH",
     val name: String,
     val currency: String = "UZS",
-    val balance: Double = 0.0,
+    /** Exact balance in minor units (1/100), see MinorUnits. */
+    val balanceMinor: Long = 0L,
     val updatedAt: Long,
     val deletedAt: Long? = null
 )
@@ -71,11 +72,31 @@ data class TransactionEntity(
     @PrimaryKey val id: String,
     val accountId: String,
     val type: String, // INCOME, EXPENSE, TRANSFER
-    val amount: Double,
+    /** Exact amount in minor units (1/100), always positive; [type] gives the direction. */
+    val amountMinor: Long,
     val currency: String = "UZS",
     val categoryName: String = "Oziq-ovqat",
     val note: String? = null,
     val occurredAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long? = null
+)
+
+/**
+ * One weekly review (AUD-010), one row per ISO week. [weekStart] (the Monday, "2026-12-14") is the
+ * key, so two devices that wrote the same week end up on one row; [id] is the synced entity id and
+ * takes the server's id once the server has answered.
+ */
+@Entity(tableName = "weekly_reviews")
+data class WeeklyReviewEntity(
+    @PrimaryKey val weekStart: String,
+    val id: String,
+    val lesson: String = "",
+    val influenceStep: String = "",
+    val physical: Boolean = false,
+    val mental: Boolean = false,
+    val social: Boolean = false,
+    val spiritual: Boolean = false,
     val updatedAt: Long,
     val deletedAt: Long? = null
 )

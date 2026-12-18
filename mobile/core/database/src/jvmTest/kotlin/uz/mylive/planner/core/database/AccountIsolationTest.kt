@@ -24,8 +24,9 @@ class AccountIsolationTest {
         db.habitDao().upsert(HabitEntity(id = "$prefix-habit", title = "$prefix habit", updatedAt = 1))
         db.financeDao().upsertAccount(AccountEntity(id = "$prefix-acc", name = "$prefix wallet", updatedAt = 1))
         db.financeDao().upsertTransaction(
-            TransactionEntity(id = "$prefix-tx", accountId = "$prefix-acc", type = "EXPENSE", amount = 10.0, occurredAt = 1, updatedAt = 1)
+            TransactionEntity(id = "$prefix-tx", accountId = "$prefix-acc", type = "EXPENSE", amountMinor = 1_000L, occurredAt = 1, updatedAt = 1)
         )
+        db.weeklyReviewDao().upsert(WeeklyReviewEntity(weekStart = "$prefix-week", id = "$prefix-review", lesson = "$prefix", updatedAt = 1))
         db.outboxDao().enqueue(
             OutboxEntity(changeId = "$prefix-change", entity = "task", entityId = "$prefix-task", op = "UPSERT", payloadJson = "{}", createdAt = 1)
         )
@@ -38,7 +39,8 @@ class AccountIsolationTest {
             db.habitDao().observeAll().first().map { it.id } +
             db.financeDao().observeAccounts().first().map { it.id } +
             db.financeDao().observeTransactions().first().map { it.id } +
-            db.outboxDao().pending().map { it.changeId }
+            db.outboxDao().pending().map { it.changeId } +
+            listOfNotNull(db.weeklyReviewDao().getByWeek("a-week")?.id, db.weeklyReviewDao().getByWeek("b-week")?.id)
 
     private suspend fun claimFor(user: String, wipe: suspend () -> Unit = { db.wipeUserData() }) =
         claimLocalData(owner, user, freshSignIn = true, wipe = wipe, recordOwner = { owner = it })
@@ -75,7 +77,7 @@ class AccountIsolationTest {
 
         assertTrue(claimFor("user-a"))
 
-        assertEquals(setOf("a-goal", "a-task", "a-habit", "a-acc", "a-tx", "a-change"), visibleIds())
+        assertEquals(setOf("a-goal", "a-task", "a-habit", "a-acc", "a-tx", "a-change", "a-review"), visibleIds())
     }
 
     @Test
@@ -88,7 +90,7 @@ class AccountIsolationTest {
         assertFalse(ready)
         assertEquals("user-a", owner, "B must not be recorded as owner of A's data")
         // All or nothing: no half-deleted mix of A's rows is left behind.
-        assertEquals(setOf("a-goal", "a-task", "a-habit", "a-acc", "a-tx", "a-change"), visibleIds())
+        assertEquals(setOf("a-goal", "a-task", "a-habit", "a-acc", "a-tx", "a-change", "a-review"), visibleIds())
         assertEquals(42, db.syncStateDao().get()?.serverSeq)
 
         // The next attempt wipes everything and lets B in.
@@ -101,7 +103,7 @@ class AccountIsolationTest {
     fun wipeUserDataIsAllOrNothing() = runTest {
         seed("a")
         assertFailsWith<IllegalStateException> { db.wipeUserData(beforeCommit = { error("boom") }) }
-        assertEquals(6, visibleIds().size)
+        assertEquals(7, visibleIds().size)
         db.wipeUserData()
         assertEquals(0, visibleIds().size)
     }

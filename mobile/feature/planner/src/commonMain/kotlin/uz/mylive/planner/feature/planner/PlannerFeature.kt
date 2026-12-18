@@ -13,11 +13,22 @@ import kotlinx.coroutines.launch
 import uz.mylive.planner.core.common.MviStore
 import uz.mylive.planner.core.database.PlannerDatabase
 import uz.mylive.planner.core.database.TaskEntity
+import uz.mylive.planner.core.database.WeeklyReviewEntity
+import uz.mylive.planner.core.common.UuidV7
+import uz.mylive.planner.core.sync.SyncEngine
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import uz.mylive.planner.core.designsystem.*
 
 data class PlannerUiState(
+    /** This week's tasks (due Monday to Sunday), then tasks with no date. */
     val tasks: List<TaskEntity> = emptyList(),
-    val q2RatioPercent: Int = 65,
+    /** Q2 share of this week's planned tasks; null when nothing is planned this week (AUD-012). */
+    val q2RatioPercent: Int? = null,
+    val weekStart: String = "",
     val selectedTab: Int = 0, // 0 = Haftalik reja, 1 = Haftalik sharh
     val lessonNote: String = "",
     val influenceStep: String = "",
@@ -25,7 +36,10 @@ data class PlannerUiState(
     val mentalCheck: Boolean = false,
     val socialCheck: Boolean = false,
     val spiritualCheck: Boolean = false,
-    val reviewSaved: Boolean = false
+    /** True when the fields on screen are what is stored for the week. */
+    val reviewSaved: Boolean = false,
+    /** The user changed a field since the last save or load; a synced copy then waits. */
+    val reviewDirty: Boolean = false,
 )
 
 sealed interface PlannerIntent {
@@ -41,21 +55,39 @@ sealed interface PlannerIntent {
     data object SaveReview : PlannerIntent
 }
 
-class PlannerStore(private val db: PlannerDatabase) : MviStore<PlannerUiState, PlannerIntent, Unit>(PlannerUiState()) {
+/**
+ * Weekly plan and weekly review. The review is stored per ISO week in the local database and goes
+ * to the server through the sync outbox as a `weekly_review` change (AUD-010), so it survives an
+ * app restart and reaches the user's other devices.
+ */
+class PlannerStore(
+    private val db: PlannerDatabase,
+    private val syncEngine: SyncEngine? = null,
+    private val clock: kotlin.time.Clock = kotlin.time.Clock.System,
+    private val timeZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+) : MviStore<PlannerUiState, PlannerIntent, Unit>(PlannerUiState()) {
+
+    private val week: LocalDate = isoWeekStart(clock.todayIn(timeZone()))
+
     init {
+        setState { copy(weekStart = week.toString()) }
         scope.launch {
             db.taskDao().observeAll().collect { tasks ->
-                val active = tasks.filter { it.status != "CANCELLED" }
-                val q2Count = active.count { it.quadrant == "Q2" }
-                val ratio = if (active.isEmpty()) 0 else (q2Count * 100) / active.size
-                setState { copy(tasks = tasks, q2RatioPercent = ratio) }
+                val thisWeek = tasksInWeek(tasks, week).sortedBy { it.dueDate }
+                val undated = tasks.filter { it.dueDate == null }
+                setState { copy(tasks = thisWeek + undated, q2RatioPercent = weeklyQ2RatioPercent(tasks, week)) }
+            }
+        }
+        scope.launch {
+            db.weeklyReviewDao().observe(week.toString()).collect { saved ->
+                setState { if (reviewDirty) this else loaded(saved) }
             }
         }
     }
 
     override fun onIntent(intent: PlannerIntent) {
         when (intent) {
-            is PlannerIntent.SelectTab -> setState { copy(selectedTab = intent.tab, reviewSaved = false) }
+            is PlannerIntent.SelectTab -> setState { copy(selectedTab = intent.tab) }
             is PlannerIntent.UpdateReview -> setState {
                 copy(
                     lessonNote = intent.lesson ?: lessonNote,
@@ -64,13 +96,62 @@ class PlannerStore(private val db: PlannerDatabase) : MviStore<PlannerUiState, P
                     mentalCheck = intent.mental ?: mentalCheck,
                     socialCheck = intent.social ?: socialCheck,
                     spiritualCheck = intent.spiritual ?: spiritualCheck,
-                    reviewSaved = false
+                    reviewSaved = false,
+                    reviewDirty = true
                 )
             }
-            PlannerIntent.SaveReview -> setState { copy(reviewSaved = true) }
+            PlannerIntent.SaveReview -> scope.launch { saveReview() }
         }
     }
+
+    private suspend fun saveReview() {
+        val s = state.value
+        val now = clock.now().toEpochMilliseconds()
+        val dao = db.weeklyReviewDao()
+        val id = dao.getByWeek(week.toString())?.id ?: UuidV7.generate(now)
+        val review = WeeklyReviewEntity(
+            weekStart = week.toString(),
+            id = id,
+            lesson = s.lessonNote.trim(),
+            influenceStep = s.influenceStep.trim(),
+            physical = s.physicalCheck,
+            mental = s.mentalCheck,
+            social = s.socialCheck,
+            spiritual = s.spiritualCheck,
+            updatedAt = now
+        )
+        dao.upsert(review)
+        syncEngine?.enqueueChange(
+            UuidV7.generate(now), "weekly_review", id, "UPSERT", weeklyReviewPayload(review), now
+        )
+        setState { copy(reviewDirty = false).loaded(review) }
+    }
+
+    private fun PlannerUiState.loaded(saved: WeeklyReviewEntity?): PlannerUiState =
+        if (saved == null) copy(reviewSaved = false)
+        else copy(
+            lessonNote = saved.lesson,
+            influenceStep = saved.influenceStep,
+            physicalCheck = saved.physical,
+            mentalCheck = saved.mental,
+            socialCheck = saved.social,
+            spiritualCheck = saved.spiritual,
+            reviewSaved = true,
+            reviewDirty = false
+        )
 }
+
+/** The sync payload of a weekly review (entity `weekly_review`, see docs on the sync contract). */
+fun weeklyReviewPayload(r: WeeklyReviewEntity): String = buildJsonObject {
+    put("id", r.id)
+    put("weekStart", r.weekStart)
+    put("lesson", r.lesson)
+    put("influenceStep", r.influenceStep)
+    put("physical", r.physical)
+    put("mental", r.mental)
+    put("social", r.social)
+    put("spiritual", r.spiritual)
+}.toString()
 
 @Composable
 fun PlannerScreen(store: PlannerStore) {
@@ -97,10 +178,16 @@ fun PlannerScreen(store: PlannerStore) {
             item {
                 UfqNightCard {
                     Text(LocalStrings.current.q2Label, style = MaterialTheme.typography.labelMedium, color = UfqColors.Gold)
+                    Text(LocalStrings.current.weekOf(state.weekStart), style = MaterialTheme.typography.labelMedium, color = UfqColors.Paper.copy(alpha = 0.8f))
                     Spacer(Modifier.height(6.dp))
-                    Text(LocalStrings.current.q2Share(state.q2RatioPercent), style = MaterialTheme.typography.headlineMedium)
-                    Spacer(Modifier.height(8.dp))
-                    UfqProgressBar(progress = state.q2RatioPercent / 100f, color = UfqColors.Teal)
+                    val ratio = state.q2RatioPercent
+                    if (ratio == null) {
+                        Text(LocalStrings.current.q2NoTasksThisWeek, style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Text(LocalStrings.current.q2Share(ratio), style = MaterialTheme.typography.headlineMedium)
+                        Spacer(Modifier.height(8.dp))
+                        UfqProgressBar(progress = ratio / 100f, color = UfqColors.Teal)
+                    }
                 }
             }
             items(state.tasks) { task ->
@@ -120,6 +207,7 @@ fun PlannerScreen(store: PlannerStore) {
             item {
                 UfqCard {
                     Text(LocalStrings.current.lessonsTitle, style = MaterialTheme.typography.titleMedium)
+                    Text(LocalStrings.current.weekOf(state.weekStart), style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = state.lessonNote,

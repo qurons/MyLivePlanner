@@ -214,7 +214,7 @@ public class PlanningService implements PlanningApi {
         PlanPeriod p = getOrCreatePlanPeriod(userId, type, start);
         if (priorities != null) p.setPriorities(new ArrayList<>(priorities));
         if (review != null) p.setReview(new LinkedHashMap<>(review));
-        return periodRepo.save(p);
+        return savePlanPeriod(p);
     }
 
     public List<Task> listTasks(UUID userId, LocalDate from, LocalDate to, UUID goalId) {
@@ -618,6 +618,36 @@ public class PlanningService implements PlanningApi {
                 .map(l -> l.getLogDate().toString()).orElse(null));
         publishSync(saved.getUserId(), "habit", saved.getId(), saved.getDeletedAt(), p);
         return saved;
+    }
+
+    /** Weekly reviews sync to devices as entity {@code weekly_review} (AUD-010); other periods do not. */
+    PlanPeriod savePlanPeriod(PlanPeriod period) {
+        PlanPeriod saved = periodRepo.save(period);
+        if (saved.getPeriodType() == PlanPeriod.PeriodType.WEEK) {
+            publishSync(saved.getUserId(), WEEKLY_REVIEW, saved.getId(), saved.getDeletedAt(), weeklyReviewPayload(saved));
+        }
+        return saved;
+    }
+
+    static final String WEEKLY_REVIEW = "weekly_review";
+
+    /** The review fields devices know; other keys in the review map stay server-side. */
+    static final List<String> WEEKLY_REVIEW_TEXT_FIELDS = List.of("lesson", "influenceStep");
+    static final List<String> WEEKLY_REVIEW_FLAG_FIELDS = List.of("physical", "mental", "social", "spiritual");
+
+    static Map<String, Object> weeklyReviewPayload(PlanPeriod period) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("id", period.getId().toString());
+        p.put("weekStart", period.getPeriodStart().toString());
+        Map<String, Object> review = period.getReview() != null ? period.getReview() : Map.of();
+        for (String f : WEEKLY_REVIEW_TEXT_FIELDS) {
+            Object v = review.get(f);
+            p.put(f, v == null ? "" : v.toString());
+        }
+        for (String f : WEEKLY_REVIEW_FLAG_FIELDS) {
+            p.put(f, Boolean.TRUE.equals(review.get(f)));
+        }
+        return p;
     }
 
     void publishTaskCompleted(Task task) {

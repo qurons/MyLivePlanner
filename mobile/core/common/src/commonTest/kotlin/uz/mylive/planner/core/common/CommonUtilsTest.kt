@@ -8,9 +8,9 @@ class CommonUtilsTest {
 
     @Test
     fun formatsUzsWithSpaces() {
-        assertEquals("1 250 000 soʻm", MoneyFormatter.format(1_250_000.0, "UZS"))
-        assertEquals("-45 000 soʻm", MoneyFormatter.format(-45_000.0, "UZS"))
-        assertEquals("\$120", MoneyFormatter.format(120.0, "USD"))
+        assertEquals("1 250 000 soʻm", MoneyFormatter.formatMinor(125_000_000L, "UZS"))
+        assertEquals("-45 000 soʻm", MoneyFormatter.formatMinor(-4_500_000L, "UZS"))
+        assertEquals("\$120", MoneyFormatter.formatMinor(12_000L, "USD"))
     }
 
     @Test

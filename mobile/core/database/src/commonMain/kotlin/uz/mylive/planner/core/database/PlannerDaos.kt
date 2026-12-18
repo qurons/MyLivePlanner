@@ -84,6 +84,24 @@ interface FinanceDao {
 }
 
 @Dao
+interface WeeklyReviewDao {
+    @Query("SELECT * FROM weekly_reviews WHERE weekStart = :weekStart AND deletedAt IS NULL")
+    fun observe(weekStart: String): Flow<WeeklyReviewEntity?>
+
+    @Query("SELECT * FROM weekly_reviews WHERE weekStart = :weekStart")
+    suspend fun getByWeek(weekStart: String): WeeklyReviewEntity?
+
+    @Query("SELECT * FROM weekly_reviews WHERE id = :id")
+    suspend fun getById(id: String): WeeklyReviewEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(review: WeeklyReviewEntity)
+
+    @Query("UPDATE weekly_reviews SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id")
+    suspend fun softDelete(id: String, deletedAt: Long)
+}
+
+@Dao
 interface OutboxDao {
     /** Changes waiting to be pushed, oldest first. Rejected changes wait for the user instead. */
     @Query("SELECT * FROM outbox WHERE state = 'PENDING' ORDER BY createdAt ASC, rowid ASC LIMIT :limit")
@@ -141,6 +159,7 @@ interface WipeDao {
     @Query("DELETE FROM habits") suspend fun habits()
     @Query("DELETE FROM transactions") suspend fun transactions()
     @Query("DELETE FROM accounts") suspend fun accounts()
+    @Query("DELETE FROM weekly_reviews") suspend fun weeklyReviews()
     @Query("DELETE FROM outbox") suspend fun outbox()
     @Query("DELETE FROM sync_state") suspend fun syncState()
 }
@@ -155,7 +174,7 @@ suspend fun PlannerDatabase.wipeUserData() = wipeUserData(beforeCommit = {})
 internal suspend fun PlannerDatabase.wipeUserData(beforeCommit: suspend () -> Unit) {
     withWriteTransaction {
         val w = wipeDao()
-        w.outbox(); w.syncState(); w.transactions(); w.accounts(); w.tasks(); w.habits(); w.goals()
+        w.outbox(); w.syncState(); w.transactions(); w.accounts(); w.weeklyReviews(); w.tasks(); w.habits(); w.goals()
         beforeCommit()
     }
 }

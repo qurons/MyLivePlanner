@@ -45,7 +45,12 @@ without a client time.
 | Task | Field-aware patch for `title`, `notes`, `goalId`, `dueDate`, `startTime`, `durationMin`, `quadrant`, `isBigRock`, `isMit`. `status` is an idempotent state transition: DONE sets `completedAt` once, and leaving DONE clears it. |
 | Habit | Field-aware patch for definition fields (`title`, `identityStatement`, `minimalVersion`, `cueTime`, `cuePlace`, `goalId`). Streaks are server-computed and ignored. A **check-in** rides on the habit UPSERT as `checkinDate` (`yyyy-MM-dd`, the device's day) and `checkinDone` (default true): it sets or takes back that day's `habit_logs` row (unique per `(habit_id, log_date)`), then the streaks are recomputed. The feed's habit payload carries `lastDoneDate`, from which a device derives "done today" (AUD-006). |
 | Account | Patch for `name`, `type`, `archived`. `currency` is fixed at creation. `balance` is derived from the ledger and ignored. |
+| Weekly review | Entity `weekly_review` (AUD-010), stored as the review of a `WEEK` plan period. One row per user and ISO week: `weekStart` (a Monday, `YYYY-MM-DD`) is required on create and cannot change. A push under a new id for a week that already has a row is applied to that row, and the feed publishes it with the row's id and `weekStart`, so devices re-key to it (the device keys its local row by `weekStart`). Field-aware patch for `lesson`, `influenceStep` (text) and `physical`, `mental`, `social`, `spiritual` (booleans); other keys of the server's review map are kept. Saving through `PUT /plans/WEEK/{date}` publishes the same change. |
 | Transaction | **Append-only ledger.** UPSERT of a new id creates the entry and updates the balance. UPSERT of an existing id with the same content is a no-op; with different content it is rejected (`IMMUTABLE_ENTRY`): the device must post a compensating entry. DELETE soft-deletes the entry and reverses its balance effect. |
+
+Money fields (`amount`, `balance`) are decimals with two fraction digits. Devices send them as
+decimal text (`"125000.50"`) so no binary floating point is involved; the server also accepts JSON
+numbers, and publishes them as JSON numbers that devices read straight into exact minor units.
 
 ### Rejection reasons
 

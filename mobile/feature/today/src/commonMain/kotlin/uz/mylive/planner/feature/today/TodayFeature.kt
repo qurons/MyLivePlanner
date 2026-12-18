@@ -21,12 +21,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import uz.mylive.planner.core.common.MoneyFormatter
 import uz.mylive.planner.core.common.MviStore
 import uz.mylive.planner.core.common.UuidV7
 import uz.mylive.planner.core.database.*
 import uz.mylive.planner.core.designsystem.*
 import uz.mylive.planner.core.sync.SyncEngine
+import uz.mylive.planner.core.network.FinanceSummaryDto
+import uz.mylive.planner.core.network.PlannerApiClient
+import uz.mylive.planner.feature.finance.dayRange
+import uz.mylive.planner.feature.finance.expenseTotals
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import uz.mylive.planner.core.sync.SyncDiagnostics
 import uz.mylive.planner.core.sync.SyncStatus
 import uz.mylive.planner.core.sync.enqueueHabitCheckin
@@ -36,8 +41,12 @@ data class TodayUiState(
     val mitTasks: List<TaskEntity> = emptyList(),
     val habits: List<HabitEntity> = emptyList(),
     val goals: List<GoalEntity> = emptyList(),
-    val todayExpense: Double = 45_000.0,
-    val dailySafeSpend: Double = 120_000.0,
+    /** Today's expenses per currency, exact (minor units); empty when nothing was spent. */
+    val todaySpentTotals: Map<String, Long> = emptyMap(),
+    /** The currency to show a zero in; null when the user has no accounts yet. */
+    val primaryCurrency: String? = null,
+    /** The server's month figures; its daily safe spend counts only when a budget is set. */
+    val financeSummary: FinanceSummaryDto? = null,
     val syncStatus: SyncStatus = SyncStatus.SYNCED,
     val pendingOutboxCount: Int = 0,
     val syncDiagnostics: SyncDiagnostics = SyncDiagnostics(
@@ -64,10 +73,23 @@ sealed interface TodayIntent {
 
 class TodayStore(
     val db: PlannerDatabase,
-    val syncEngine: SyncEngine
+    val syncEngine: SyncEngine,
+    private val api: PlannerApiClient? = null,
+    private val clock: kotlin.time.Clock = kotlin.time.Clock.System,
+    private val timeZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) : MviStore<TodayUiState, TodayIntent, Unit>(TodayUiState()) {
 
     init {
+        // Today's money comes from real records only (AUD-009): nothing recorded shows an empty state.
+        scope.launch {
+            combine(db.financeDao().observeAccounts(), db.financeDao().observeTransactions()) { accounts, txs ->
+                val tz = timeZone()
+                expenseTotals(txs, dayRange(clock.todayIn(tz), tz)) to accounts.firstOrNull()?.currency
+            }.collect { (spent, currency) ->
+                setState { copy(todaySpentTotals = spent, primaryCurrency = currency) }
+            }
+        }
+        refreshFinanceSummary()
         scope.launch {
             combine(
                 db.taskDao().observeAll(),
@@ -83,7 +105,19 @@ class TodayStore(
                     pendingOutboxCount = diagnostics.pendingCount,
                     syncDiagnostics = diagnostics
                 )
-            }.collect { next -> setState { next } }
+            }.collect { next ->
+                setState {
+                    next.copy(todaySpentTotals = todaySpentTotals, primaryCurrency = primaryCurrency, financeSummary = financeSummary)
+                }
+            }
+        }
+    }
+
+    private fun refreshFinanceSummary() {
+        val client = api?.takeIf { it.isSignedIn } ?: return
+        scope.launch {
+            runCatching { client.financeSummary("MONTH", clock.todayIn(timeZone()).toString()) }
+                .onSuccess { summary -> setState { copy(financeSummary = summary) } }
         }
     }
 
@@ -124,7 +158,10 @@ class TodayStore(
                         buildJsonObject { put("id", id); put("title", intent.title.trim()); put("isMit", true) }.toString(), now
                     )
                 }
-                TodayIntent.TriggerSync -> syncEngine.synchronize()
+                TodayIntent.TriggerSync -> {
+                    syncEngine.synchronize()
+                    refreshFinanceSummary()
+                }
                 TodayIntent.DismissSyncRejections -> syncEngine.dismissRejections()
                 is TodayIntent.RetryRejectedChange -> syncEngine.retryRejected(intent.changeId)
                 is TodayIntent.DiscardRejectedChange -> syncEngine.discardRejected(intent.changeId)
@@ -275,14 +312,22 @@ fun TodayScreen(store: TodayStore) {
                 UfqCard {
                     Text(LocalStrings.current.todayMoney, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text(LocalStrings.current.todaySpent, style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
-                            Text(MoneyFormatter.format(state.todayExpense), style = MaterialTheme.typography.titleLarge, color = UfqColors.SunDark)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(LocalStrings.current.todayAllowed, style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
-                            Text(MoneyFormatter.format(state.dailySafeSpend), style = MaterialTheme.typography.titleLarge, color = UfqColors.Teal)
+                    val money = todayMoneyView(state)
+                    if (money == null) {
+                        Text(LocalStrings.current.noFinanceYet, style = MaterialTheme.typography.bodyMedium, color = UfqColors.Ink2)
+                    } else {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text(LocalStrings.current.todaySpent, style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                                Text(money.spent, style = MaterialTheme.typography.titleLarge, color = UfqColors.SunDark)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(LocalStrings.current.todayAllowed, style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                                Text(money.allowed ?: "—", style = MaterialTheme.typography.titleLarge, color = UfqColors.Teal)
+                                if (money.allowed == null && money.budgetMissing) {
+                                    Text(LocalStrings.current.noBudgetSet, style = MaterialTheme.typography.labelMedium, color = UfqColors.Ink2)
+                                }
+                            }
                         }
                     }
                 }

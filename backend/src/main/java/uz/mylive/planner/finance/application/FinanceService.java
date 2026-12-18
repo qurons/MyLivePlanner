@@ -318,23 +318,25 @@ public class FinanceService implements FinanceApi {
     }
 
     public FinanceSummary getSummary(UUID userId, String period, LocalDate date) {
-        LocalDate refDate = date != null ? date : LocalDate.now(ZoneOffset.UTC);
+        // Periods are the user's own calendar days and months, not UTC ones (AUD-008).
+        ZoneId zone = userZone(userId);
+        LocalDate refDate = date != null ? date : LocalDate.now(zone);
         Instant from;
         Instant to;
         String p = period != null ? period.toUpperCase() : "MONTH";
         switch (p) {
             case "DAY" -> {
-                from = refDate.atStartOfDay(ZoneOffset.UTC).toInstant();
-                to = refDate.atTime(LocalTime.MAX).atZone(ZoneOffset.UTC).toInstant();
+                from = refDate.atStartOfDay(zone).toInstant();
+                to = refDate.atTime(LocalTime.MAX).atZone(zone).toInstant();
             }
             case "YEAR" -> {
-                from = refDate.withDayOfYear(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-                to = refDate.withMonth(12).withDayOfMonth(31).atTime(LocalTime.MAX).atZone(ZoneOffset.UTC).toInstant();
+                from = refDate.withDayOfYear(1).atStartOfDay(zone).toInstant();
+                to = refDate.withMonth(12).withDayOfMonth(31).atTime(LocalTime.MAX).atZone(zone).toInstant();
             }
             default -> {
                 YearMonth ym = YearMonth.from(refDate);
-                from = ym.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-                to = ym.atEndOfMonth().atTime(LocalTime.MAX).atZone(ZoneOffset.UTC).toInstant();
+                from = ym.atDay(1).atStartOfDay(zone).toInstant();
+                to = ym.atEndOfMonth().atTime(LocalTime.MAX).atZone(zone).toInstant();
             }
         }
         String baseCurrency = profileApi.getBaseCurrency(userId);
@@ -362,7 +364,7 @@ public class FinanceService implements FinanceApi {
 
     @Override
     public FinanceSummary getMonthlySummary(UUID userId) {
-        return getSummary(userId, "MONTH", LocalDate.now(ZoneOffset.UTC));
+        return getSummary(userId, "MONTH", null);
     }
 
     @Override
@@ -392,6 +394,16 @@ public class FinanceService implements FinanceApi {
     @Transactional
     public UUID createSavingsGoal(UUID userId, DraftSavingsCommand command) {
         return createSavingsGoalEntity(userId, command).getId();
+    }
+
+    /** The user's profile time zone; UTC when none is set or it is not a valid zone id. */
+    private ZoneId userZone(UUID userId) {
+        try {
+            String tz = profileApi.getSummary(userId).timezone();
+            return tz == null || tz.isBlank() ? ZoneOffset.UTC : ZoneId.of(tz);
+        } catch (RuntimeException e) {
+            return ZoneOffset.UTC;
+        }
     }
 
     private BigDecimal sumByType(List<Transaction> txs, Transaction.Type type) {

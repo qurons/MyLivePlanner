@@ -26,7 +26,7 @@ public class SyncService {
 
     private static final int MAX_BATCH_SIZE = 500;
     /** Entities clients may sync. Anything else is rejected, not stored. */
-    static final Set<String> SYNCED_ENTITIES = Set.of("goal", "task", "habit", "account", "transaction");
+    static final Set<String> SYNCED_ENTITIES = Set.of("goal", "task", "habit", "account", "transaction", "weekly_review");
     static final Set<String> OPS = Set.of("UPSERT", "DELETE");
     static final int MAX_PAYLOAD_FIELDS = 64;
 

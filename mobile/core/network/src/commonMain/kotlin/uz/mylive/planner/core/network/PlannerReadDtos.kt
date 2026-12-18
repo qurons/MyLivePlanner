@@ -1,22 +1,31 @@
 package uz.mylive.planner.core.network
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 // Read models for screens that show server data directly (not part of the offline sync set).
-// Money comes as JSON numbers; dates as ISO strings ("2027-05-01", "2026-12-18T09:00:00Z").
+// Money comes as JSON numbers and is read into exact minor units (MinorUnitsSerializer); dates as ISO strings ("2027-05-01", "2026-12-18T09:00:00Z").
 
 @Serializable
 data class CategoryDto(val id: String, val name: String, val type: String = "EXPENSE")
 
 @Serializable
-data class BudgetDto(val id: String, val categoryId: String, val periodMonth: String, val limitAmount: Double, val currency: String = "UZS")
+data class BudgetDto(
+    val id: String,
+    val categoryId: String,
+    val periodMonth: String,
+    @SerialName("limitAmount") @Serializable(with = MinorUnitsSerializer::class) val limitMinor: Long,
+    val currency: String = "UZS",
+)
 
 @Serializable
 data class RemoteTransactionDto(
     val id: String,
     val type: String,
-    val amount: Double,
-    val amountBase: Double? = null,
+    @SerialName("amount") @Serializable(with = MinorUnitsSerializer::class) val amountMinor: Long,
+    /** The amount in the user's base currency, converted by the server at the day's rate. */
+    @SerialName("amountBase") @Serializable(with = MinorUnitsSerializer::class) val amountBaseMinor: Long? = null,
+    val currency: String? = null,
     val categoryId: String? = null,
     val occurredAt: String? = null,
 )
@@ -25,10 +34,26 @@ data class RemoteTransactionDto(
 data class SavingsGoalDto(
     val id: String,
     val title: String,
-    val targetAmount: Double,
-    val currentAmount: Double = 0.0,
+    @SerialName("targetAmount") @Serializable(with = MinorUnitsSerializer::class) val targetMinor: Long,
+    @SerialName("currentAmount") @Serializable(with = MinorUnitsSerializer::class) val currentMinor: Long = 0L,
     val currency: String = "UZS",
     val dueDate: String? = null,
+)
+
+/**
+ * `GET /finance/summary`: the server's figures for a period, all in the user's base [currency]
+ * (other currencies converted at the Central Bank rate). [dailySafeSpendMinor] is 0 when no budget
+ * is set for the month.
+ */
+@Serializable
+data class FinanceSummaryDto(
+    val currency: String,
+    @SerialName("totalIncome") @Serializable(with = MinorUnitsSerializer::class) val incomeMinor: Long = 0L,
+    @SerialName("totalExpense") @Serializable(with = MinorUnitsSerializer::class) val expenseMinor: Long = 0L,
+    @SerialName("totalBalance") @Serializable(with = MinorUnitsSerializer::class) val balanceMinor: Long = 0L,
+    @SerialName("monthlyBudgetLimit") @Serializable(with = MinorUnitsSerializer::class) val budgetLimitMinor: Long = 0L,
+    @SerialName("monthlyBudgetRemaining") @Serializable(with = MinorUnitsSerializer::class) val budgetRemainingMinor: Long = 0L,
+    @SerialName("dailySafeSpend") @Serializable(with = MinorUnitsSerializer::class) val dailySafeSpendMinor: Long = 0L,
 )
 
 @Serializable

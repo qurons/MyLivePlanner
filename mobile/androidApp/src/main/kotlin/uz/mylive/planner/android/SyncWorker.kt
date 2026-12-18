@@ -48,7 +48,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val db = AndroidAppGraph.database(applicationContext)
         return SyncEngine(
             db.outboxDao(), db.syncStateDao(), api, UuidV7.generate(),
-            SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao())
+            SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao(), weeklyReviewDao = db.weeklyReviewDao())
         )
     }
 

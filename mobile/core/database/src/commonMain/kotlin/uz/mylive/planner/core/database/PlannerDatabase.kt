@@ -16,10 +16,11 @@ import kotlinx.coroutines.IO
         HabitEntity::class,
         AccountEntity::class,
         TransactionEntity::class,
+        WeeklyReviewEntity::class,
         OutboxEntity::class,
         SyncStateEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @ConstructedBy(PlannerDatabaseConstructor::class)
@@ -28,6 +29,7 @@ abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun habitDao(): HabitDao
     abstract fun financeDao(): FinanceDao
+    abstract fun weeklyReviewDao(): WeeklyReviewDao
     abstract fun outboxDao(): OutboxDao
     abstract fun syncStateDao(): SyncStateDao
     abstract fun wipeDao(): WipeDao

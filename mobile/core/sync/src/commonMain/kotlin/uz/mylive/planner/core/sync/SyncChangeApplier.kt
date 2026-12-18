@@ -17,6 +17,9 @@ import uz.mylive.planner.core.database.OutboxDao
 import uz.mylive.planner.core.database.TaskDao
 import uz.mylive.planner.core.database.TaskEntity
 import uz.mylive.planner.core.database.TransactionEntity
+import uz.mylive.planner.core.database.WeeklyReviewDao
+import uz.mylive.planner.core.database.WeeklyReviewEntity
+import uz.mylive.planner.core.common.MinorUnits
 import uz.mylive.planner.core.network.SyncChangeDto
 
 /**
@@ -34,10 +37,16 @@ class SyncChangeApplier(
     private val habitDao: HabitDao,
     private val financeDao: FinanceDao,
     private val outboxDao: OutboxDao,
+    private val weeklyReviewDao: WeeklyReviewDao? = null,
     private val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
     /** The device's calendar date for an instant, as yyyy-MM-dd; decides whether a habit is done today. */
     private val localDate: (Long) -> String = ::localIsoDate
 ) {
+
+    internal suspend fun localWeeklyReviewId(c: SyncChangeDto): String? {
+        val weekStart = c.payload.str("weekStart", null) ?: return null
+        return weeklyReviewDao?.getByWeek(weekStart)?.id
+    }
 
     /** Returns how many changes were written locally. */
     suspend fun apply(changes: List<SyncChangeDto>): Int {
@@ -46,6 +55,7 @@ class SyncChangeApplier(
         var applied = 0
         for (change in changes) {
             if (change.entityId in pendingLocal) continue
+            if (change.entity.lowercase() == "weekly_review" && weeklyReviewHasPendingEdit(change, pendingLocal)) continue
             if (applyOne(change)) applied++
         }
         return applied
@@ -127,7 +137,7 @@ class SyncChangeApplier(
                         type = p.str("type", old?.type) ?: "CASH",
                         name = p.str("name", old?.name) ?: "",
                         currency = p.str("currency", old?.currency) ?: "USD",
-                        balance = p.dbl("balance", old?.balance ?: 0.0),
+                        balanceMinor = p.minor("balance", old?.balanceMinor ?: 0L),
                         updatedAt = now,
                         deletedAt = null
                     )
@@ -141,7 +151,7 @@ class SyncChangeApplier(
                         id = c.entityId,
                         accountId = accountId,
                         type = p.str("type", old?.type) ?: "EXPENSE",
-                        amount = p.dbl("amount", old?.amount ?: 0.0),
+                        amountMinor = p.minor("amount", old?.amountMinor ?: 0L),
                         currency = p.str("currency", old?.currency) ?: "USD",
                         categoryName = p.str("categoryName", old?.categoryName) ?: "",
                         note = p.str("note", old?.note),
@@ -151,13 +161,45 @@ class SyncChangeApplier(
                     )
                 )
             }
+            "weekly_review" -> {
+                val dao = weeklyReviewDao ?: return false
+                if (delete) dao.softDelete(c.entityId, now) else {
+                    val weekStart = p.str("weekStart", null) ?: dao.getById(c.entityId)?.weekStart ?: return false
+                    val old = dao.getByWeek(weekStart)
+                    dao.upsert(
+                        WeeklyReviewEntity(
+                            weekStart = weekStart,
+                            id = c.entityId, // the server's id wins, so later edits address its row
+                            lesson = p.str("lesson", old?.lesson) ?: "",
+                            influenceStep = p.str("influenceStep", old?.influenceStep) ?: "",
+                            physical = p.bool("physical", old?.physical ?: false),
+                            mental = p.bool("mental", old?.mental ?: false),
+                            social = p.bool("social", old?.social ?: false),
+                            spiritual = p.bool("spiritual", old?.spiritual ?: false),
+                            updatedAt = now,
+                            deletedAt = null
+                        )
+                    )
+                }
+            }
             else -> return false // unknown entity from a newer server: skip, keep syncing
         }
         return true
     }
 }
 
+/**
+ * Two devices can write the same week under different ids, and the server keeps one of them. The
+ * local row for that week may carry the other id, so the usual by-id check would miss its unsent edit.
+ */
+private suspend fun SyncChangeApplier.weeklyReviewHasPendingEdit(c: SyncChangeDto, pendingLocal: Set<String>): Boolean =
+    localWeeklyReviewId(c)?.let { it in pendingLocal } ?: false
+
 private fun JsonObject.has(key: String) = containsKey(key)
+
+/** Exact money: the payload's decimal text, never a Double. */
+private fun JsonObject.minor(key: String, fallback: Long): Long =
+    (this[key] as? JsonPrimitive)?.contentOrNull?.let { MinorUnits.parse(it) } ?: fallback
 
 private fun JsonObject.str(key: String, fallback: String?): String? {
     if (!has(key)) return fallback

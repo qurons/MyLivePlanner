@@ -114,13 +114,13 @@ fun initPlannerKoin(
                 single {
                     SyncEngine(
                         db.outboxDao(), db.syncStateDao(), get(), UuidV7.generate(),
-                        SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao())
+                        SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao(), weeklyReviewDao = db.weeklyReviewDao())
                     )
                 }
                 single { SyncScheduler(get(), connectivity) }
                 single { AuthStore(get(), google) }
-                single { TodayStore(get(), get()) }
-                single { PlannerStore(get()) }
+                single { TodayStore(get(), get(), get()) }
+                single { PlannerStore(get(), get()) }
                 single { GoalsStore(get(), get(), get()) }
                 single { FinanceStore(get(), get(), get()) }
                 single { AiCoachStore(get(), get()) }

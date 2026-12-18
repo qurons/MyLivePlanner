@@ -238,6 +238,10 @@ class PlannerApiClient(
     suspend fun transactions(fromIso: String, toIso: String): List<RemoteTransactionDto> =
         get("transactions?from=$fromIso&to=$toIso")
     suspend fun savingsGoals(): List<SavingsGoalDto> = get("savings-goals")
+
+    /** [period] is DAY, WEEK, MONTH or YEAR; [date] (ISO, e.g. "2026-12-18") picks which one. */
+    suspend fun financeSummary(period: String, date: String): FinanceSummaryDto =
+        get("finance/summary?period=$period&date=$date")
     suspend fun lifeAreas(): List<LifeAreaDto> = get("me/life-areas")
     suspend fun lifeWheel(): List<LifeWheelScoreDto> = get("me/life-wheel")
     suspend fun visions(): List<VisionDto> = get("visions")
