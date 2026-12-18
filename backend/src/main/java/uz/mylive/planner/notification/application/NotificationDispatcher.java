@@ -31,9 +31,12 @@ public class NotificationDispatcher {
     private final IdentityApi identity;
     private final ProfileApi profiles;
     private final ExpiringStore store;
+    private final io.micrometer.core.instrument.MeterRegistry meters;
 
     public NotificationDispatcher(NotificationJobRepository jobs, PushSender sender, IdentityApi identity,
-                                  ProfileApi profiles, ExpiringStore store) {
+                                  ProfileApi profiles, ExpiringStore store,
+                                  io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
         this.jobs = jobs;
         this.sender = sender;
         this.identity = identity;
@@ -61,8 +64,10 @@ public class NotificationDispatcher {
     public int dispatchDue(Instant now) {
         List<NotificationJob> due = jobs.findTop100ByStatusAndSendAtLessThanEqualOrderBySendAtAsc("PENDING", now);
         for (NotificationJob job : due) {
-            job.setStatus(deliver(job, now));
+            String status = deliver(job, now);
+            job.setStatus(status);
             jobs.save(job);
+            meters.counter("mlp.push.jobs", "type", job.getType(), "status", status).increment();
         }
         return due.size();
     }

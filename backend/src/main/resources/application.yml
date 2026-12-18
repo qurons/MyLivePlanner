@@ -44,6 +44,9 @@ server:
   forward-headers-strategy: native
 
 management:
+  # Actuator on its own port, never published outside the Docker network. Prometheus reads it there.
+  server:
+    port: ${MANAGEMENT_PORT:8081}
   endpoints:
     web:
       exposure:

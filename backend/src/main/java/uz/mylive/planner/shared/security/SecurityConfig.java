@@ -34,6 +34,12 @@ import java.util.List;
 @EnableConfigurationProperties(AppProperties.class)
 public class SecurityConfig {
 
+    private final org.springframework.core.env.Environment environment;
+
+    public SecurityConfig(org.springframework.core.env.Environment environment) {
+        this.environment = environment;
+    }
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
@@ -52,6 +58,8 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**"
                         ).permitAll()
+                        // Metrics: open only on the management port (internal), never on the public one.
+                        .requestMatchers(this::onManagementPort).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/fx-rates").permitAll()
                         // Admin API has its own chain (admin.security.AdminSecurityConfig); never served here.
                         .requestMatchers("/api/admin/**").denyAll()
@@ -61,6 +69,17 @@ public class SecurityConfig {
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
                 )
                 .build();
+    }
+
+    /**
+     * True for actuator requests that arrived on the management port, when it differs from the main
+     * port. Boot publishes the real (possibly random) port as local.management.port once it is up.
+     */
+    private boolean onManagementPort(jakarta.servlet.http.HttpServletRequest request) {
+        Integer mgmt = environment.getProperty("local.management.port", Integer.class);
+        Integer main = environment.getProperty("local.server.port", Integer.class);
+        return mgmt != null && !mgmt.equals(main) && request.getLocalPort() == mgmt
+                && request.getRequestURI().startsWith("/actuator/");
     }
 
     @Bean

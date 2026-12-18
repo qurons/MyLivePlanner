@@ -41,6 +41,8 @@ public class AiCoachService implements AiApi {
     private final ObjectProvider<LlmClient> llmOverride;
     private final tools.jackson.databind.ObjectMapper json;
 
+    private final io.micrometer.core.instrument.MeterRegistry meters;
+
     public AiCoachService(
             AiConversationRepository conversationRepo,
             AiMessageRepository messageRepo,
@@ -54,8 +56,10 @@ public class AiCoachService implements AiApi {
             AppProperties props,
             SpringAiLlmClient springAi,
             ObjectProvider<LlmClient> llmOverride,
-            tools.jackson.databind.ObjectMapper json
+            tools.jackson.databind.ObjectMapper json,
+            io.micrometer.core.instrument.MeterRegistry meters
     ) {
+        this.meters = meters;
         this.conversationRepo = conversationRepo;
         this.messageRepo = messageRepo;
         this.suggestionRepo = suggestionRepo;
@@ -464,6 +468,11 @@ public class AiCoachService implements AiApi {
         u.setLatencyMs(latencyMs);
         u.setOutcome(outcome);
         usageRepo.save(u);
+        // Prometheus: calls by feature and outcome, tokens and money, for dashboards and alerts.
+        meters.counter("mlp.ai.calls", "feature", feature, "outcome", outcome).increment();
+        meters.counter("mlp.ai.tokens", "feature", feature, "direction", "in").increment(inTok);
+        meters.counter("mlp.ai.tokens", "feature", feature, "direction", "out").increment(outTok);
+        meters.counter("mlp.ai.cost.usd", "model", String.valueOf(model)).increment(u.getCostUsd().doubleValue());
     }
 
     @Transactional
@@ -685,6 +694,7 @@ public class AiCoachService implements AiApi {
     }
 
     private void markLastUsage(UUID userId, String feature, String outcome) {
+        meters.counter("mlp.ai.calls", "feature", feature, "outcome", outcome).increment();
         usageRepo.findTopByUserIdAndFeatureOrderByCreatedAtDesc(userId, feature).ifPresent(u -> {
             u.setOutcome(outcome);
             usageRepo.save(u);
