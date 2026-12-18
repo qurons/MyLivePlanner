@@ -17,7 +17,6 @@ import org.koin.core.KoinApplication
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
 import uz.mylive.planner.core.common.UuidV7
-import uz.mylive.planner.core.database.mustWipeLocalData
 import uz.mylive.planner.core.database.wipeUserData
 import uz.mylive.planner.core.database.PlannerDatabase
 import uz.mylive.planner.core.common.InMemoryPreferenceStore
@@ -69,6 +68,25 @@ private const val PREF_LANGUAGE = "language"
 private const val PREF_DARK = "dark_theme"
 private const val PREF_AI_FINANCE = "ai_finance_consent"
 private const val PREF_OWNER = "local_data_owner"
+
+private enum class LocalDataState { CHECKING, READY, WIPE_FAILED }
+
+/** Shown while local data is being made safe for the signed-in account, or when that failed. */
+@Composable
+private fun LocalDataGate(failed: Boolean, onRetry: () -> Unit, onSignOut: () -> Unit) {
+    val strings = LocalStrings.current
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp), contentAlignment = Alignment.Center) {
+        if (!failed) {
+            CircularProgressIndicator()
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(strings.localDataWipeFailed, style = MaterialTheme.typography.bodyLarge)
+                Button(onClick = onRetry) { Text(strings.syncRetryNow) }
+                TextButton(onClick = onSignOut) { Text(strings.signOut) }
+            }
+        }
+    }
+}
 
 /** The saved choice, else the device language when supported, else English. */
 fun initialLanguage(prefs: PreferenceStore, deviceTag: String): AppLanguage =
@@ -132,16 +150,24 @@ fun LivePlannerRootApp(
 
     // Signed in now, or already at launch? Decides what to do with local data of unknown owner.
     val signedInAtLaunch = remember { api.isSignedIn }
-    LaunchedEffect(onboarded) {
+    // Local data belongs to one account: never show or upload another account's rows. Until the
+    // wipe of another account's data has succeeded, the main screens stay closed and sync waits.
+    var localData by remember { mutableStateOf(LocalDataState.CHECKING) }
+    var localDataAttempt by remember { mutableStateOf(0) }
+    LaunchedEffect(onboarded, localDataAttempt) {
         if (!onboarded) return@LaunchedEffect
-        // Local data belongs to one account: never show or upload another account's rows.
-        api.userId?.let { current ->
-            if (mustWipeLocalData(prefs.get(PREF_OWNER), current, freshSignIn = !signedInAtLaunch)) {
-                runCatching { koin.koin.get<PlannerDatabase>().wipeUserData() }
-            }
-            prefs.put(PREF_OWNER, current)
-        }
-        runCatching { koin.koin.get<SyncEngine>().synchronize() }
+        localData = LocalDataState.CHECKING
+        val ready = api.userId?.let { current ->
+            claimLocalData(
+                recordedOwner = prefs.get(PREF_OWNER),
+                currentUser = current,
+                freshSignIn = !signedInAtLaunch,
+                wipe = { db.wipeUserData() },
+                recordOwner = { prefs.put(PREF_OWNER, it) },
+            )
+        } ?: true
+        localData = if (ready) LocalDataState.READY else LocalDataState.WIPE_FAILED
+        if (ready) runCatching { koin.koin.get<SyncEngine>().synchronize() }
     }
 
     LaunchedEffect(onboarded) {
@@ -162,6 +188,15 @@ fun LivePlannerRootApp(
             OnboardingScreen(
                 store = remember { koin.koin.get<AuthStore>() },
                 onCompleted = { onboarded = true }
+            )
+        } else if (localData != LocalDataState.READY) {
+            LocalDataGate(
+                failed = localData == LocalDataState.WIPE_FAILED,
+                onRetry = { localDataAttempt++ },
+                onSignOut = {
+                    api.signOut()
+                    onboarded = false
+                },
             )
         } else {
             Scaffold(

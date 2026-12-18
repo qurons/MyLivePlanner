@@ -9,8 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import org.koin.core.context.GlobalContext
 import uz.mylive.planner.LivePlannerRootApp
-import uz.mylive.planner.core.database.buildPlannerDatabase
-import uz.mylive.planner.core.database.getAndroidDatabaseBuilder
+import uz.mylive.planner.core.database.openEncryptedAndroidDatabase
 import uz.mylive.planner.core.network.KeystoreTokenStore
 import uz.mylive.planner.initPlannerKoin
 
@@ -25,7 +24,7 @@ class MainActivity : ComponentActivity() {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        val db = buildPlannerDatabase(getAndroidDatabaseBuilder(applicationContext))
+        val db = openEncryptedAndroidDatabase(applicationContext)
         GlobalContext.stopKoin()
         val koin = initPlannerKoin(
             db = db,

@@ -133,6 +133,8 @@ val UzStrings = AppStrings(
     syncRejectedItem = { entity, reason -> "$entity: $reason" },
     syncReasonLabel = ::uzSyncReason, syncEntityLabel = ::uzSyncEntity,
     syncRetryNow = "Hozir qayta urinish", syncDismiss = "Tushunarli", syncClose = "Yopish",
+    localDataWipeFailed = "Bu qurilmadagi oldingi akkaunt maʼlumotlarini oʻchirib boʻlmadi. Maʼlumotlar aralashib ketmasligi uchun ilova hozircha yopiq.",
+    signOut = "Akkauntdan chiqish",
 )
 
 val RuStrings = AppStrings(
@@ -217,6 +219,8 @@ val RuStrings = AppStrings(
     syncRejectedItem = { entity, reason -> "$entity: $reason" },
     syncReasonLabel = ::ruSyncReason, syncEntityLabel = ::ruSyncEntity,
     syncRetryNow = "Повторить сейчас", syncDismiss = "Понятно", syncClose = "Закрыть",
+    localDataWipeFailed = "Не удалось удалить данные прежнего аккаунта на этом устройстве. Чтобы данные не смешались, приложение пока закрыто.",
+    signOut = "Выйти из аккаунта",
 )
 
 val EnStrings = AppStrings(
@@ -301,4 +305,6 @@ val EnStrings = AppStrings(
     syncRejectedItem = { entity, reason -> "$entity: $reason" },
     syncReasonLabel = ::enSyncReason, syncEntityLabel = ::enSyncEntity,
     syncRetryNow = "Retry now", syncDismiss = "Got it", syncClose = "Close",
+    localDataWipeFailed = "We couldn't remove the previous account's data from this device. To keep accounts apart, the app stays closed for now.",
+    signOut = "Sign out",
 )

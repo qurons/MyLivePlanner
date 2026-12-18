@@ -4,6 +4,7 @@ import androidx.room3.ConstructedBy
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
+import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -37,9 +38,16 @@ expect object PlannerDatabaseConstructor : RoomDatabaseConstructor<PlannerDataba
     override fun initialize(): PlannerDatabase
 }
 
-fun buildPlannerDatabase(builder: RoomDatabase.Builder<PlannerDatabase>): PlannerDatabase {
+/**
+ * [driver] defaults to the bundled, unencrypted SQLite. Android passes an encrypting SQLCipher
+ * driver (see `openEncryptedAndroidDatabase`); iOS still uses the default until AUD-001 lands there.
+ */
+fun buildPlannerDatabase(
+    builder: RoomDatabase.Builder<PlannerDatabase>,
+    driver: SQLiteDriver = BundledSQLiteDriver(),
+): PlannerDatabase {
     return builder
-        .setDriver(BundledSQLiteDriver())
+        .setDriver(driver)
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()
 }

@@ -171,6 +171,9 @@ data class AppStrings(
     val syncRetryNow: String,
     val syncDismiss: String,
     val syncClose: String,
+    /** Another account's data could not be removed from this device, so the app stays closed. */
+    val localDataWipeFailed: String,
+    val signOut: String,
 )
 
 enum class AppLanguage(val tag: String, val nativeName: String) {

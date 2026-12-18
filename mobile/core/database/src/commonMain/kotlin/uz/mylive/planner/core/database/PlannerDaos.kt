@@ -4,7 +4,9 @@ import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import androidx.room3.withWriteTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlin.coroutines.cancellation.CancellationException
 
 @Dao
 interface GoalDao {
@@ -121,9 +123,47 @@ interface WipeDao {
     @Query("DELETE FROM sync_state") suspend fun syncState()
 }
 
-suspend fun PlannerDatabase.wipeUserData() {
-    val w = wipeDao()
-    w.outbox(); w.syncState(); w.transactions(); w.accounts(); w.tasks(); w.habits(); w.goals()
+/**
+ * Deletes every account-owned row in one write transaction: either all of it goes, or none of it
+ * does. A half-wiped database would mix the old account's leftovers with the new account's data.
+ */
+suspend fun PlannerDatabase.wipeUserData() = wipeUserData(beforeCommit = {})
+
+/** [beforeCommit] runs inside the transaction after the deletes; tests use it to fail mid-wipe. */
+internal suspend fun PlannerDatabase.wipeUserData(beforeCommit: suspend () -> Unit) {
+    withWriteTransaction {
+        val w = wipeDao()
+        w.outbox(); w.syncState(); w.transactions(); w.accounts(); w.tasks(); w.habits(); w.goals()
+        beforeCommit()
+    }
+}
+
+/**
+ * Makes local data safe for [currentUser] before anything reads or syncs it (AUD-002).
+ *
+ * When another account's data is present it is wiped first. Only after a successful wipe is
+ * [currentUser] recorded as the owner. If the wipe fails, the owner stays as it was and this
+ * returns false: the caller must not show local data or sync, because the rows still belong to
+ * someone else. The next attempt will try the wipe again.
+ */
+suspend fun claimLocalData(
+    recordedOwner: String?,
+    currentUser: String,
+    freshSignIn: Boolean,
+    wipe: suspend () -> Unit,
+    recordOwner: (String) -> Unit,
+): Boolean {
+    if (mustWipeLocalData(recordedOwner, currentUser, freshSignIn)) {
+        try {
+            wipe()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return false
+        }
+    }
+    recordOwner(currentUser)
+    return true
 }
 
 /**

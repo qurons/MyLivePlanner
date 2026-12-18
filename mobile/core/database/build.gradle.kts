@@ -22,6 +22,10 @@ kotlin {
             api(libs.room3.runtime)
             implementation(libs.sqlite.bundled)
         }
+        androidMain.dependencies {
+            // Encrypts the on-device database (AUD-001). Ships its own native SQLCipher library.
+            implementation(libs.sqlcipher.android)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
