@@ -54,6 +54,21 @@ class PlannerApiClientAuthTest {
     }
 
     @Test
+    fun pushTokenIsRegisteredAsThisPlatformsDevice() = runTest {
+        var path = ""
+        var body = ""
+        val engine = MockEngine { req ->
+            path = req.url.encodedPath
+            body = req.body.toByteArray().decodeToString()
+            respond("""{"deviceId":"d1"}""", HttpStatusCode.Created, json)
+        }
+        val store = InMemoryTokenStore().apply { save(StoredTokens("acc1", "ref1")) }
+        PlannerApiClient("http://x/api/v1", engine, store).registerPushToken("fcm-abc", "1.0.0")
+        assertEquals("/api/v1/devices", path)
+        assertTrue(body.contains("\"fcmToken\":\"fcm-abc\"") && body.contains("\"platform\":\"WEB\""), body)
+    }
+
+    @Test
     fun expiredAccessTokenIsRefreshedOnceAndTheRequestRetried() = runTest {
         val seen = mutableListOf<String>()
         val engine = MockEngine { req ->

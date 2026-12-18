@@ -19,6 +19,9 @@ dist/
 .env
 *.local.yml
 *.local.properties
+
+# Firebase app config: kept out of the public repo, read by mobile/androidApp/build.gradle.kts
+google-services.json
 *.jks
 *.keystore
 

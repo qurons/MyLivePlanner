@@ -20,6 +20,13 @@ android {
         val googleWebClientId = (project.findProperty("mlp.googleWebClientId") as String?)
             ?: System.getenv("MLP_GOOGLE_WEB_CLIENT_ID") ?: ""
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+
+        // Push: read mobile/androidApp/google-services.json (git-ignored) when it is there. Without it
+        // the fields stay empty and the app runs without push. No Google Services plugin is needed.
+        val firebase = firebaseConfig(file("google-services.json"), "uz.mylive.planner")
+        listOf("FCM_PROJECT_ID", "FCM_APP_ID", "FCM_API_KEY", "FCM_SENDER_ID").forEach { key ->
+            buildConfigField("String", key, "\"${firebase[key] ?: ""}\"")
+        }
     }
 
     // Release signing comes only from the developer's ~/.gradle/gradle.properties; the keystore and its
@@ -68,4 +75,26 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.googleid)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+}
+
+/** The few values FirebaseOptions needs, taken from google-services.json for this package. */
+fun firebaseConfig(json: File, packageName: String): Map<String, String> {
+    if (!json.exists()) return emptyMap()
+    @Suppress("UNCHECKED_CAST")
+    val root = groovy.json.JsonSlurper().parse(json) as Map<String, Any?>
+    val project = root["project_info"] as Map<String, Any?>
+    @Suppress("UNCHECKED_CAST")
+    val client = (root["client"] as List<Map<String, Any?>>).firstOrNull {
+        ((it["client_info"] as Map<String, Any?>)["android_client_info"] as Map<String, Any?>)["package_name"] == packageName
+    } ?: return emptyMap()
+    @Suppress("UNCHECKED_CAST")
+    val apiKey = (client["api_key"] as List<Map<String, Any?>>).first()["current_key"] as String
+    return mapOf(
+        "FCM_PROJECT_ID" to project["project_id"] as String,
+        "FCM_SENDER_ID" to project["project_number"] as String,
+        "FCM_APP_ID" to (client["client_info"] as Map<String, Any?>)["mobilesdk_app_id"] as String,
+        "FCM_API_KEY" to apiKey,
+    )
 }

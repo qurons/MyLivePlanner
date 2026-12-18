@@ -24,6 +24,7 @@ import uz.mylive.planner.core.designsystem.i18n.AppStrings
 import uz.mylive.planner.core.designsystem.i18n.LocalStrings
 import uz.mylive.planner.core.designsystem.i18n.ProvideStrings
 import uz.mylive.planner.core.network.ProfilePatchDto
+import uz.mylive.planner.core.network.PushTokenProvider
 import androidx.compose.ui.text.intl.Locale
 import kotlinx.coroutines.launch
 import uz.mylive.planner.core.database.*
@@ -74,13 +75,15 @@ fun initPlannerKoin(
     baseUrl: String,
     tokenStore: TokenStore = InMemoryTokenStore(),
     google: GoogleIdTokenProvider? = null,
-    prefs: PreferenceStore = InMemoryPreferenceStore()
+    prefs: PreferenceStore = InMemoryPreferenceStore(),
+    push: PushTokenProvider = PushTokenProvider { null }
 ): KoinApplication {
     return startKoin {
         modules(
             module {
                 single { db }
                 single { prefs }
+                single { push }
                 single { PlannerApiClient(baseUrl = baseUrl, tokenStore = tokenStore) }
                 single {
                     SyncEngine(
@@ -125,7 +128,13 @@ fun LivePlannerRootApp(
     }
 
     LaunchedEffect(onboarded) {
-        if (onboarded) pushProfile(ProfilePatchDto(locale = language.tag))
+        if (onboarded) {
+            pushProfile(ProfilePatchDto(locale = language.tag))
+            // Push needs a signed-in user; the server then routes alerts to this phone.
+            if (api.isSignedIn) scope.launch {
+                runCatching { koin.koin.get<PushTokenProvider>().token()?.let { api.registerPushToken(it) } }
+            }
+        }
     }
 
     api.languageTag = language.tag

@@ -95,6 +95,9 @@ data class AiChatResponseDto(val conversationId: String, val messageId: String, 
 @Serializable
 data class AiParseRequestDto(val text: String)
 
+@Serializable
+data class RegisterDeviceRequestDto(val platform: String, val deviceName: String, val fcmToken: String, val appVersion: String? = null)
+
 /** Partial profile update: null fields are left unchanged on the server. */
 @Serializable
 data class ProfilePatchDto(val locale: String? = null, val aiFinanceConsent: Boolean? = null)
@@ -177,6 +180,15 @@ class PlannerApiClient(
             url("$baseUrl/me")
             contentType(ContentType.Application.Json)
             setBody(patch)
+        }
+    }
+
+    suspend fun registerPushToken(token: String, appVersion: String? = null) {
+        authed {
+            method = HttpMethod.Post
+            url("$baseUrl/devices")
+            contentType(ContentType.Application.Json)
+            setBody(RegisterDeviceRequestDto(platform().uppercase(), "Planner app", token, appVersion))
         }
     }
 
