@@ -118,7 +118,8 @@ actually do by connecting goals, time, habits, and reflection.
 -   Shared goals and accountability partners.
 -   Family workspace.
 -   Additional integrations and automation.
--   Premium subscriptions and entitlement management.
+-   Premium subscriptions and entitlement management (not before R3;
+    see §4A).
 
 ### Explicitly out of scope for initial MVP
 
@@ -130,6 +131,136 @@ actually do by connecting goals, time, habits, and reflection.
 -   Complex enterprise project management.
 -   AI making irreversible changes without user approval.
 -   Multi-region active-active deployment before measured need.
+
+## 4A. Launch and monetization strategy
+
+*Added 2026-12-18 from the external audit and Free Launch plan; code
+status of each audit item is in
+`agent-reports/2026-12-18-external-audit-verification.md`.*
+
+### 4A.1 Decision
+
+MyLivePlanner launches **free**. The first public releases exist to
+prove that the product solves the user's problem, to measure activation
+and retention, to make core flows and user data safe, and to learn which
+advanced capabilities people would pay for. Revenue is not a goal of
+R0--R2.
+
+A **Free + Premium (freemium)** model follows later (R3+). Premium MUST
+add clear extra value; it MUST NOT make the free product artificially
+unusable. Planning, tasks, habits, goals and access to one's own data
+stay free.
+
+### 4A.2 Free Launch scope
+
+  -----------------------------------------------------------------------------
+  Module                     Free Launch                 Note
+  -------------------------- --------------------------- ----------------------
+  Sign-up and profile        Free                        Locale, timezone,
+                                                         date/time, currency
+
+  Today, Planner, Tasks      Free                        Daily/weekly plan,
+                                                         calendar view
+
+  Goals, milestones          Free, no practical limit
+
+  Habits and check-ins       Free, no practical limit
+
+  Notes / reflection         Free                        Incl. weekly review
+
+  Offline mode and sync      Free                        All own devices
+
+  Basic insights             Free                        Goal/task/habit
+                                                         progress
+
+  Data export, account       Free, always                Never behind a paywall
+  deletion
+
+  Finance                    Free, or hidden until       Never show placeholder
+                             figures are correct         money as real figures
+
+  AI Coach                   Free with a visible daily   Real provider cost per
+                             quota                       request
+
+  Advanced AI / replanning   Free beta or later Premium  Price after demand is
+                                                         measured
+
+  External calendars,        Later release               Premium candidates
+  shared goals / family
+  -----------------------------------------------------------------------------
+
+### 4A.3 Free Launch requirements
+
+-   `FR-FREE-001`: During R0--R2 every user is on the FREE plan; no
+    payment screen, price, upgrade banner or paywall is shown in the
+    mobile app.
+-   `FR-FREE-002`: Goal, habit and account limits seeded for the FREE
+    plan (`maxGoals: 3`, `maxHabits: 5`, `maxAccounts: 2`) MUST NOT be
+    enforced during Free Launch. If a limit is ever needed it MUST be
+    high enough not to get in the way of normal use.
+-   `FR-FREE-003`: AI keeps a daily quota. The app MUST show the quota,
+    what is used, and the correct reset time for each window (daily,
+    7-day, monthly), plus a non-AI way to do the same thing.
+-   `FR-FREE-004`: All plan limits and AI quotas MUST come from one
+    backend entitlement service; the mobile app only displays what the
+    server returns and never hardcodes limits.
+-   `FR-FREE-005`: Product analytics during Free Launch MUST be
+    aggregate, consent-aware and MUST NOT include task text, goal names,
+    notes or financial transaction content (see §10.2).
+
+### 4A.4 Freemium principles (R3+)
+
+1.  **Core utility free:** the core planning loop is never tied to
+    payment.
+2.  **No data hostage:** after Premium ends the user can still view and
+    export all of their data.
+3.  **Transparent limits:** limits, reset times, price and billing
+    period are shown before purchase.
+4.  **No dark patterns:** no hidden subscriptions, accidental purchases,
+    hard cancellation or fake countdowns.
+5.  **Graceful downgrade:** Premium-only features become read-only or
+    limited; user data is never deleted.
+6.  **Server-side enforcement:** entitlements are checked on the
+    backend, not only in the UI.
+7.  **Cost-aware AI:** AI limits reflect user value and provider cost.
+
+  -----------------------------------------------------------------------
+  Capability                Free                    Premium (candidate)
+  ------------------------- ----------------------- ---------------------
+  Tasks, Today, Planner     Full                    Full
+
+  Goals, Habits             Full core use           Deeper management and
+                                                    analysis
+
+  Offline and sync          Yes                     Yes
+
+  Basic insights            Yes                     Yes
+
+  Advanced analytics        Basic                   Trends, period
+                                                    comparison
+
+  AI Coach                  Daily/monthly quota     Higher quota, advanced
+                                                    tools
+
+  AI weekly planning        Limited                 Extended planning and
+                                                    replanning
+
+  Calendar integrations     None or one             Several
+
+  Data export               Basic formats           More formats,
+                                                    scheduled export
+
+  Shared goals / family     No                      Yes
+
+  Templates                 Basic                   Premium templates and
+                                                    workflows
+  -----------------------------------------------------------------------
+
+The seeded prices (Premium Monthly 29 000 UZS, Yearly 249 000 UZS in
+`V5__ai_sync_billing_admin_analytics.sql`) are placeholders, not a
+market-validated price. They are not shown to users before R3 and are
+revisited from interviews, conversion tests, AI cost and willingness to
+pay.
 
 ## 5. Product information architecture
 
@@ -159,6 +290,11 @@ not dominate the core navigation before users demonstrate demand.
     address exists.
 -   `FR-ID-005`: Users MUST be able to export their data and request
     account deletion.
+-   `FR-ID-006`: Local data on a device belongs to exactly one account.
+    When a different account signs in, the previous account's local
+    data MUST be removed in one transaction before anything is shown or
+    synced. If removal fails, the new owner MUST NOT be recorded, sync
+    MUST NOT start, and the user MUST see an error with a retry.
 
 ### 6.2 Onboarding
 
@@ -233,6 +369,8 @@ not dominate the core navigation before users demonstrate demand.
     streak calculations.
 -   `FR-HAB-005`: Users MUST be able to edit or delete habit history
     subject to audit policy.
+-   `FR-HAB-006`: Every habit check-in, undo, skip or pause MUST reach
+    the sync outbox and appear on the user's other devices.
 
 ### 6.7 Notes and reflection
 
@@ -243,6 +381,8 @@ not dominate the core navigation before users demonstrate demand.
 -   `FR-REV-002`: Review prompts MUST be configurable and skippable.
 -   `FR-REV-003`: Insights MUST distinguish recorded facts from
     AI-generated interpretations.
+-   `FR-REV-004`: A saved weekly review MUST be persisted and synced; it
+    MUST still be there after the app restarts or on another device.
 
 ### 6.8 AI Coach
 
@@ -277,6 +417,11 @@ not dominate the core navigation before users demonstrate demand.
     calculated.
 -   `FR-INS-005`: Product analytics MUST be consent-aware and avoid
     collecting note contents or sensitive free text by default.
+-   `FR-INS-006`: Weekly metrics (e.g. Q2 share) MUST be computed only
+    over the selected week's date range.
+-   `FR-INS-007`: A screen MUST NOT show sample or placeholder numbers
+    as if they were the user's data. With no data, show an empty state
+    or `—`.
 
 ### 6.10 Finance --- post-MVP
 
@@ -295,6 +440,14 @@ not dominate the core navigation before users demonstrate demand.
     before commit.
 -   `FR-FIN-007`: Finance data MUST have stricter access controls and AI
     consent boundaries.
+-   `FR-FIN-008`: Monthly figures MUST include only transactions inside
+    the selected month in the user's timezone. Totals across
+    currencies are shown per currency unless FR-FIN-005 is met.
+-   `FR-FIN-009`: The mobile client MUST NOT hold money in floating
+    point; it uses minor units or an exact decimal type end to end.
+-   `FR-FIN-010`: Until FR-FIN-002, -005 and -008 pass their tests,
+    finance figures MUST be hidden (including on Today) rather than
+    shown approximately.
 
 ### 6.11 Integrations
 
@@ -319,10 +472,25 @@ not dominate the core navigation before users demonstrate demand.
 -   `NFR-REL-001`: No acknowledged user write may be silently lost.
 -   `NFR-SYNC-001`: Sync MUST be idempotent, resumable and safe under
     duplicate/out-of-order delivery.
+-   `NFR-SYNC-002`: Every timestamp on the sync wire MUST be ISO-8601
+    UTC (e.g. `2026-12-18T08:47:22.123Z`), covered by a mobile↔backend
+    contract test.
+-   `NFR-SYNC-003`: A change the server rejects MUST NOT disappear
+    silently: it is kept until the user retries or discards it, and
+    discarding restores the server's version locally.
+-   `NFR-SYNC-004`: Sync MUST run on app foreground, on network
+    reconnect and periodically in the background, with exponential
+    backoff and at most one run at a time.
 -   `NFR-SEC-001`: All network traffic MUST use TLS.
 -   `NFR-SEC-002`: Secrets MUST NOT be committed to source control.
 -   `NFR-SEC-003`: Authorization MUST be enforced server-side for every
     protected object.
+-   `NFR-SEC-004`: The on-device database MUST be encrypted on Android
+    and iOS. The key lives only in Android Keystore / iOS Keychain,
+    never in logs or plain preferences. On iOS the file uses Data
+    Protection and a documented backup policy.
+-   `NFR-SEC-005`: No credential, even a retired one, is kept in source
+    as plaintext.
 -   `NFR-PRIV-001`: Data minimization, purpose limitation, retention and
     deletion MUST be implemented.
 -   `NFR-I18N-001`: All user-visible strings MUST be externalized.
@@ -336,6 +504,11 @@ not dominate the core navigation before users demonstrate demand.
     integration tests.
 -   `NFR-PORT-001`: User data MUST be exportable in documented,
     machine-readable formats.
+-   `NFR-OPS-001`: Backups MUST have an encrypted off-site copy, a
+    scheduled restore drill and an alert when a backup is missing.
+-   `NFR-OPS-002`: Deployed images MUST be pinned to explicit versions
+    (third-party) or git SHAs (own images) so a release can be rolled
+    back.
 
 ## 8. Global readiness
 
@@ -362,7 +535,55 @@ break-glass process. - `SERVICE`: narrowly scoped machine identity.
 Every request MUST be authorized by resource ownership and explicit
 sharing grants. UI hiding is not authorization.
 
-## 10. Acceptance criteria for MVP release
+## 10. Release roadmap and acceptance criteria
+
+### 10.1 Release roadmap
+
+  ------------------------------------------------------------------------
+  Release              Entry conditions
+  -------------------- ---------------------------------------------------
+  R0 Internal Alpha    P0 audit items (E17 "Phase 0") fixed: local DB
+                       encryption, atomic account switch, sync timestamp
+                       contract, rejected-change recovery, isolation
+                       tests. Crash, sync and backend monitoring on.
+                       Team tests on Android and iOS.
+
+  R1 Public Free Beta  P0 and release-critical P1 closed. Core planner,
+                       tasks, goals, habits, offline/sync stable. AI quota
+                       visible. Monetization off; everyone on FREE.
+                       Feedback channel and privacy-safe analytics on.
+
+  R2 Free Stable       Finance correct or hidden. Weekly review persisted.
+                       Background sync and iOS CI. Backup restore drill
+                       passed. Support and privacy processes ready.
+
+  R3 Premium Beta      User research confirms demand for Premium
+                       features. Entitlement and billing tests pass.
+                       Optional Premium for a small share of users; price
+                       and conversion measured.
+
+  R4 Premium Public    Store rules and billing providers checked.
+                       Purchase, cancel, restore and downgrade work and
+                       keep data safe. Free plan stays useful on its own.
+  ------------------------------------------------------------------------
+
+**Release gate:** no public production release until the E17 Phase 0
+and Phase 1 acceptance criteria are met.
+
+### 10.2 What to measure during the free period
+
+Aggregate, consent-aware metrics only; never task text, goal names,
+notes or transaction content.
+
+-   Activation rate (first meaningful value reached).
+-   D1 / D7 / D30 retention and weekly active users.
+-   Tasks completed per active user; goal creation and progress; habit
+    check-in consistency.
+-   Sync success/failure rate; crash-free sessions.
+-   AI requests per active user and AI cost per active user.
+-   Interest in candidate Premium features.
+
+### 10.3 Acceptance criteria for MVP release
 
 Release candidate is acceptable only when: 1. A new user can register,
 create a goal, add a milestone, create linked tasks and complete a task.
@@ -374,7 +595,10 @@ their data and initiate account deletion. 6. Authorization tests prove
 cross-user data access is denied. 7. Critical flows pass automated tests
 on supported platforms. 8. No critical/high unresolved security finding
 remains. 9. Crash, sync, API and AI-cost telemetry are available. 10.
-Localization and accessibility foundations are in place.
+Localization and accessibility foundations are in place. 11. Local
+data is encrypted and switching accounts on one device never shows or
+uploads the previous account's data. 12. No payment UI is visible during
+Free Launch, and export and deletion work for every user.
 
 ## 11. Risks and mitigations
 
@@ -404,15 +628,31 @@ Localization and accessibility foundations are in place.
 
   Feature parity trap                 Focus on goal-to-action loop and
                                       calm UX
+
+  Early paywall hurts adoption        Free Launch (§4A); Premium only
+                                      after demand is measured
+
+  Lost device exposes data            Encrypted local DB, keys in OS
+                                      secure storage
   -----------------------------------------------------------------------
 
 ## 12. Open decisions
 
 These MUST be resolved by the Product Owner and documented as ADRs
-before implementation: - Exact supported platforms and minimum OS
-versions. - Whether web is MVP or phase 2. - Authentication providers
-and account recovery method. - Calendar provider priority. - AI
-model/provider strategy and data processing regions. - Subscription
-provider and store billing approach. - Data residency and launch-country
-legal review. - Final retention policy for AI conversations and audit
-events.
+before implementation:
+
+-   Exact supported platforms and minimum OS versions.
+-   Whether web is MVP or phase 2.
+-   Authentication providers and account recovery method.
+-   Calendar provider priority.
+-   AI model/provider strategy and data processing regions.
+-   Subscription provider and store billing approach --- deferred to R3.
+    *Decided 2026-12-18:* launch free first (§4A).
+-   Final Premium price and Free/Premium feature split --- from R1--R2
+    data.
+-   Production object storage: enable it, or keep uploads disabled and
+    document that (AUD-016).
+-   Local DB encryption library for KMP Room on Android and iOS
+    (AUD-001; needs an ADR and a compatibility check).
+-   Data residency and launch-country legal review.
+-   Final retention policy for AI conversations and audit events.

@@ -8,9 +8,11 @@ platform using Claude Code, specialized agents, and one orchestrator.
   -----------------------------------------------------------------------
   File                                Purpose
   ----------------------------------- -----------------------------------
-  `01-PRODUCT-REQUIREMENTS-TZ.md`     Product vision, scope,
-                                      functional/non-functional
-                                      requirements, acceptance criteria
+  `01-PRODUCT-REQUIREMENTS-TZ.md`     Product vision, scope, Free
+                                      Launch and freemium strategy
+                                      (§4A), requirements, release
+                                      roadmap R0--R4, acceptance
+                                      criteria
 
   `02-PLANNER.md`                     Product planning model, domain
                                       hierarchy, UX flows, planning rules
@@ -21,11 +23,16 @@ platform using Claude Code, specialized agents, and one orchestrator.
 
   `04-TASK-BACKLOG.md`                Epics, prioritized tasks,
                                       dependencies, Definition of
-                                      Ready/Done
+                                      Ready/Done, audit remediation
+                                      (E17), Free Launch (E18), agent
+                                      work packets
 
   `05-CLAUDE-CODE-ORCHESTRATION.md`   Multi-agent operating model,
                                       orchestration rules, handoffs and
                                       gates
+
+  `agent-reports/2026-12-18-external-  Code check of the external audit
+  audit-verification.md`              (AUD-001..019, Free Launch)
 
   `agents/00-ORCHESTRATOR.md`         Lead agent instructions
 

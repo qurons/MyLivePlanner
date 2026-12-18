@@ -248,6 +248,58 @@ Do not use global Last-Write-Wins for all data.
 -   Test airplane mode, clock drift, duplicate requests, simultaneous
     devices and large queues.
 
+### Wire contract (added 2026-12-18, audit AUD-003)
+
+-   All timestamps in sync requests and responses are ISO-8601 strings
+    in UTC with millisecond precision (`2026-12-18T08:47:22.123Z`).
+    Epoch numbers are not accepted on the wire. Clients convert from
+    their local epoch-millis storage at the network boundary.
+-   A shared contract test (fixture JSON checked by the mobile
+    serializer test and the backend `SyncApplyApiTest`) fails if either
+    side drifts.
+-   Changing the envelope is a contract change and needs Orchestrator
+    approval (ADR 0001 amendment).
+
+### Rejected changes (AUD-004)
+
+-   A rejection (`NOT_OWNED`, `DOMAIN_RULE`, validation) is
+    deterministic, so it leaves the send queue but is stored in a local
+    `sync_rejection` table (change id, entity, entity id, reason,
+    payload, time), not only in memory.
+-   The user sees the list and can **retry** (re-enqueue after an edit)
+    or **discard** (re-fetch the server version and overwrite the local
+    row). Until then the row is marked as not synced.
+
+### Scheduling (AUD-007)
+
+-   Triggers: app start, app returns to foreground, network becomes
+    available, after a local write (debounced), and periodic background
+    work (Android WorkManager with network constraint; iOS
+    `BGAppRefreshTask`).
+-   A single-flight mutex ensures one `synchronize()` at a time;
+    failures retry with exponential backoff and jitter, capped, and reset
+    on success.
+
+### Device ownership and account switching (AUD-002, AUD-005)
+
+-   The local database belongs to one user id (`local_data_owner`).
+-   On sign-in as a different user: stop sync, delete every user table
+    (including outbox, sync state and rejections) inside one database
+    transaction, then record the new owner, then start sync. If the
+    transaction fails, keep the old owner, keep sync stopped and show
+    an error with retry.
+-   Required tests: A signs in, writes offline, signs out; B signs in;
+    none of A's rows are visible to B or pushed under B's token.
+-   New user tables MUST be added to the wipe; a test enumerates the
+    Room entities and fails when one is missing.
+
+### Habit occurrences (AUD-006)
+
+Every habit state change writes a sync change in the same local
+transaction as the habit row, like tasks do. Target model is one row per
+`(habit_id, occurrence_date)` with an explicit state (done, skipped,
+missed), replacing the single `doneToday` flag.
+
 ## 9. AI architecture
 
 ### Components
@@ -297,7 +349,15 @@ library/provider. - Short-lived access tokens and rotated refresh
 tokens. - Server-side object ownership checks. - Least privilege service
 accounts. - Encryption at rest for sensitive data and managed key
 lifecycle. - Mobile secure storage for secrets. - Database encryption
-strategy validated on actual target platforms. - Rate limiting and abuse
+strategy validated on actual target platforms: Android and iOS Room
+databases are opened through an encrypted SQLite driver (SQLCipher or
+an equivalent vetted library, chosen in an ADR after a KMP/Room
+compatibility check); a random 256-bit key is generated on first run
+and stored in Android Keystore-backed storage / iOS Keychain
+(`AfterFirstUnlockThisDeviceOnly`); existing plain databases are
+migrated once, then deleted. On iOS the file lives in Application
+Support with file protection, and the backup policy is documented
+(AUD-001, AUD-013). - Rate limiting and abuse
 detection. - CSRF/CORS protections where relevant. - Audit privileged
 actions. - Admin access to private user content disabled by default. -
 Export, deletion and retention workflows. - Dependency and container
@@ -355,8 +415,44 @@ Create an ADR for: - Modular monolith and module boundaries. - Database
 schema and ID strategy. - Offline sync protocol and conflict policy. -
 Authentication/session strategy. - AI provider abstraction and data
 policy. - Local database encryption. - Calendar integration semantics. -
-Subscription and entitlement model. - Data retention, deletion and
+Subscription and entitlement model (§15). - Data retention, deletion and
 export. - Deployment topology and recovery objectives.
 
 Each ADR includes context, options, decision, consequences, status,
 owner and date.
+
+## 15. Plans, entitlements and billing
+
+*Added 2026-12-18 (TZ §4A).*
+
+### Current state
+
+-   `billing` module: `Plan` and `Subscription` entities, seeded FREE /
+    PREMIUM_MONTHLY / PREMIUM_YEARLY plans with a JSON limits column,
+    `/api/v1/billing/plans`, Google Play verify and webhook endpoints.
+-   Plan limits (`maxGoals`, `maxHabits`, `maxAccounts`) are seeded but
+    not enforced.
+-   AI quotas are hardcoded in `AiCoachService.enforceQuota` and read
+    `isPremium` from the JWT. The reported `resetAt` is always the next
+    local midnight, which is wrong for the monthly and 7-day windows.
+
+### Target
+
+-   One `EntitlementService` (billing module, exposed through
+    `BillingApi`) answers `limitFor(userId, feature)` and
+    `can(userId, capability)`. Limits come from plan configuration
+    (plan JSON or a `plan_feature` table), not from code. AI and every
+    other module ask it instead of hardcoding numbers.
+-   `GET /api/v1/me/entitlements` returns plan, limits, used amounts and
+    the reset time per window. The mobile app shows only this.
+-   A `launch.monetization-enabled` flag (default `false`) keeps every
+    user on FREE, hides prices and blocks purchase endpoints during
+    Free Launch (R0--R2). When it is off, goal/habit/account limits are
+    not enforced.
+-   Premium state is derived from the server-side subscription record;
+    a JWT claim is only a cache and is refreshed on change.
+-   Subscription states: TRIAL, ACTIVE, GRACE, EXPIRED, CANCELLED.
+    Downgrade never deletes data: over-limit items become read-only.
+-   Billing provider abstraction with webhook signature verification,
+    idempotent processing, retry and periodic reconciliation; restore
+    and cancellation flows; admin view with audit.
