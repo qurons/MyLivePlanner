@@ -14,6 +14,7 @@ import java.util.UUID;
 
 public interface SubscriptionRepository extends JpaRepository<Subscription, UUID> {
     List<Subscription> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
+    List<Subscription> findTop200ByOrderByCreatedAtDesc();
     long countByStatus(String status);
 
     @Query("""

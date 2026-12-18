@@ -13,5 +13,6 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
     List<Task> findAllByUserIdAndDueDateBetweenAndDeletedAtIsNullOrderByDueDateAscStartTimeAsc(
             UUID userId, LocalDate from, LocalDate to);
     List<Task> findAllByGoalIdAndDeletedAtIsNull(UUID goalId);
+    List<Task> findAllByUserIdAndGoalIdInAndDeletedAtIsNull(UUID userId, java.util.Collection<UUID> goalIds);
     Optional<Task> findByIdAndUserIdAndDeletedAtIsNull(UUID id, UUID userId);
 }

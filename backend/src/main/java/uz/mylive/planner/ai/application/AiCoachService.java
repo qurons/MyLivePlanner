@@ -318,9 +318,9 @@ public class AiCoachService implements AiApi {
     @Override
     public UsageSummary getMonthlyUsageSummary() {
         Instant monthStart = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-        List<AiUsage> usages = usageRepo.findAllByCreatedAtAfter(monthStart);
-        BigDecimal totalCost = usages.stream().map(AiUsage::getCostUsd).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new UsageSummary(usages.size(), totalCost, props.ai().monthlyBudgetUsd());
+        // Aggregated in SQL: the month's rows are never loaded into memory.
+        return new UsageSummary(usageRepo.countByCreatedAtAfter(monthStart), usageRepo.sumCostSince(monthStart),
+                props.ai().monthlyBudgetUsd());
     }
 
     @Override
@@ -333,11 +333,7 @@ public class AiCoachService implements AiApi {
     @Override
     @Transactional
     public PromptView savePrompt(String promptKey, String locale, String text, String model, int trafficPct, boolean active) {
-        int nextVer = promptRepo.findAllByOrderByPromptKeyAscVersionDesc().stream()
-                .filter(p -> p.getPromptKey().equals(promptKey) && p.getLocale().equals(locale))
-                .mapToInt(AiPrompt::getVersion)
-                .max()
-                .orElse(0) + 1;
+        int nextVer = promptRepo.maxVersion(promptKey, locale) + 1;
         AiPrompt p = new AiPrompt();
         p.setPromptKey(promptKey);
         p.setLocale(locale);

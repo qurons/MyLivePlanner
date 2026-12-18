@@ -85,11 +85,7 @@ public class PlanningService implements PlanningApi {
     }
 
     public List<Goal> listGoals(UUID userId, Goal.Level level, Goal.Status status, UUID areaId) {
-        return goalRepo.findAllByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId).stream()
-                .filter(g -> level == null || g.getLevel() == level)
-                .filter(g -> status == null || g.getStatus() == status)
-                .filter(g -> areaId == null || areaId.equals(g.getAreaId()))
-                .toList();
+        return goalRepo.search(userId, level, status, areaId);
     }
 
     public record GoalTreeNode(Goal goal, List<GoalTreeNode> children, List<Task> tasks) {}
@@ -97,16 +93,32 @@ public class PlanningService implements PlanningApi {
     public GoalTreeNode getGoalTree(UUID userId, UUID rootGoalId) {
         Goal root = requireGoal(userId, rootGoalId);
         List<Goal> allGoals = goalRepo.findAllByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId);
-        return buildNode(root, allGoals);
+        // Two queries for the whole tree: the user's goals, then the tasks of every goal in it.
+        java.util.Map<UUID, List<Goal>> childrenByParent = new java.util.HashMap<>();
+        for (Goal g : allGoals) {
+            if (g.getParentId() != null) childrenByParent.computeIfAbsent(g.getParentId(), k -> new java.util.ArrayList<>()).add(g);
+        }
+        java.util.Set<UUID> subtree = new java.util.LinkedHashSet<>();
+        java.util.ArrayDeque<Goal> queue = new java.util.ArrayDeque<>(List.of(root));
+        while (!queue.isEmpty()) {
+            Goal g = queue.poll();
+            if (subtree.add(g.getId())) queue.addAll(childrenByParent.getOrDefault(g.getId(), List.of()));
+        }
+        java.util.Map<UUID, List<Task>> tasksByGoal = new java.util.HashMap<>();
+        for (Task t : taskRepo.findAllByUserIdAndGoalIdInAndDeletedAtIsNull(userId, subtree)) {
+            tasksByGoal.computeIfAbsent(t.getGoalId(), k -> new java.util.ArrayList<>()).add(t);
+        }
+        return buildNode(root, childrenByParent, tasksByGoal, new java.util.HashSet<>());
     }
 
-    private GoalTreeNode buildNode(Goal current, List<Goal> allGoals) {
-        List<GoalTreeNode> childNodes = allGoals.stream()
-                .filter(g -> current.getId().equals(g.getParentId()))
-                .map(child -> buildNode(child, allGoals))
+    private GoalTreeNode buildNode(Goal current, java.util.Map<UUID, List<Goal>> childrenByParent,
+                                   java.util.Map<UUID, List<Task>> tasksByGoal, java.util.Set<UUID> seen) {
+        seen.add(current.getId());
+        List<GoalTreeNode> childNodes = childrenByParent.getOrDefault(current.getId(), List.of()).stream()
+                .filter(child -> !seen.contains(child.getId())) // a parent cycle cannot recurse forever
+                .map(child -> buildNode(child, childrenByParent, tasksByGoal, seen))
                 .toList();
-        List<Task> tasks = taskRepo.findAllByGoalIdAndDeletedAtIsNull(current.getId());
-        return new GoalTreeNode(current, childNodes, tasks);
+        return new GoalTreeNode(current, childNodes, tasksByGoal.getOrDefault(current.getId(), List.of()));
     }
 
     @Transactional

@@ -219,7 +219,7 @@ public class BillingService implements BillingApi {
 
     @Override
     public List<SubscriptionSummary> listRecentSubscriptions() {
-        return subRepo.findAll().stream()
+        return subRepo.findTop200ByOrderByCreatedAtDesc().stream()
                 .map(s -> new SubscriptionSummary(s.getId(), s.getUserId(), s.getProvider(), s.getStatus(), s.getCurrentPeriodEnd()))
                 .toList();
     }

@@ -92,4 +92,32 @@ class PostgresMigrationIT {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(feed.get("changes").toString()).contains(taskId.toString());
     }
+
+    @Test
+    void goalFiltersAndTheGoalTreeRunAsSqlOnPostgres() throws Exception {
+        String token = "Bearer " + om.readTree(mvc.perform(post("/api/v1/auth/guest")
+                        .with(r -> { r.setRemoteAddr("10.55.0.2"); return r; })
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("accessToken").asString();
+        String parent = om.readTree(mvc.perform(post("/api/v1/goals").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"Year\",\"level\":\"YEARLY\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asString();
+        String child = om.readTree(mvc.perform(post("/api/v1/goals").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Quarter\",\"level\":\"QUARTERLY\",\"parentId\":\"" + parent + "\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asString();
+        mvc.perform(post("/api/v1/tasks").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Do it\",\"goalId\":\"" + child + "\"}")).andExpect(status().isCreated());
+
+        JsonNode yearly = om.readTree(mvc.perform(get("/api/v1/goals?level=YEARLY").header("Authorization", token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(yearly).hasSize(1);
+        JsonNode all = om.readTree(mvc.perform(get("/api/v1/goals").header("Authorization", token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(all).hasSize(2);
+
+        JsonNode tree = om.readTree(mvc.perform(get("/api/v1/goals/" + parent + "/tree").header("Authorization", token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(tree.get("children").get(0).get("tasks").get(0).get("title").asString()).isEqualTo("Do it");
+    }
 }

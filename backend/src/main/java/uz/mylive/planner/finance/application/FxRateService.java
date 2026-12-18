@@ -40,7 +40,10 @@ public class FxRateService {
     private final ExchangeRateRepository rateRepo;
     private final RestClient restClient;
 
-    public FxRateService(ExchangeRateRepository rateRepo) {
+    private final uz.mylive.planner.shared.ratelimit.ExpiringStore store;
+
+    public FxRateService(ExchangeRateRepository rateRepo, uz.mylive.planner.shared.ratelimit.ExpiringStore store) {
+        this.store = store;
         this.rateRepo = rateRepo;
         this.restClient = RestClient.builder().baseUrl("https://cbu.uz").build();
     }
@@ -50,6 +53,8 @@ public class FxRateService {
     @Scheduled(cron = "0 15 9 * * *", zone = "Asia/Tashkent")
     @Transactional
     public void syncDailyRates() {
+        // One instance per day does the sync, however many backends run.
+        if (!store.putIfAbsent("job:fx-sync:" + LocalDate.now(), "1", java.time.Duration.ofHours(20))) return;
         try {
             CbuRateDto[] items = restClient.get()
                     .uri("/uz/arkhiv-kursov-valyut/json/")

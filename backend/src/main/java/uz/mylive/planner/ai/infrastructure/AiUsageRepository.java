@@ -10,4 +10,9 @@ import java.util.UUID;
 public interface AiUsageRepository extends JpaRepository<AiUsage, UUID> {
     long countByUserIdAndFeatureAndCreatedAtAfter(UUID userId, String feature, Instant after);
     List<AiUsage> findAllByCreatedAtAfter(Instant after);
+
+    long countByCreatedAtAfter(Instant after);
+
+    @org.springframework.data.jpa.repository.Query("select coalesce(sum(u.costUsd), 0) from AiUsage u where u.createdAt > :after")
+    java.math.BigDecimal sumCostSince(@org.springframework.data.repository.query.Param("after") Instant after);
 }

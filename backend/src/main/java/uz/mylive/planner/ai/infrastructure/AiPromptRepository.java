@@ -9,5 +9,9 @@ import java.util.UUID;
 
 public interface AiPromptRepository extends JpaRepository<AiPrompt, UUID> {
     List<AiPrompt> findAllByOrderByPromptKeyAscVersionDesc();
+
+    @org.springframework.data.jpa.repository.Query("select coalesce(max(p.version), 0) from AiPrompt p where p.promptKey = :key and p.locale = :locale")
+    int maxVersion(@org.springframework.data.repository.query.Param("key") String promptKey,
+                   @org.springframework.data.repository.query.Param("locale") String locale);
     Optional<AiPrompt> findTopByPromptKeyAndLocaleAndActiveTrueOrderByVersionDesc(String promptKey, String locale);
 }
