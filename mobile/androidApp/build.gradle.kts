@@ -45,8 +45,9 @@ android {
 
     buildTypes {
         debug {
-            // Emulator -> backend on the host machine.
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/api/v1\"")
+            // Emulator -> backend on the host machine; -Pmlp.debugApiBaseUrl=https://... points it elsewhere.
+            val debugApi = (project.findProperty("mlp.debugApiBaseUrl") as String?) ?: "http://10.0.2.2:8080/api/v1"
+            buildConfigField("String", "API_BASE_URL", "\"$debugApi\"")
         }
         release {
             buildConfigField("String", "API_BASE_URL", "\"https://planner.mosin.uz/api/v1\"")
