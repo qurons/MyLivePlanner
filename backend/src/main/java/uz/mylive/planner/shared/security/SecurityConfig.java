@@ -61,6 +61,8 @@ public class SecurityConfig {
                         // Metrics: open only on the management port (internal), never on the public one.
                         .requestMatchers(this::onManagementPort).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/fx-rates").permitAll()
+                        // Calendar apps cannot send a bearer token; the secret link itself authorizes.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/calendar-feed/*").permitAll()
                         // Admin API has its own chain (admin.security.AdminSecurityConfig); never served here.
                         .requestMatchers("/api/admin/**").denyAll()
                         .anyRequest().authenticated()
