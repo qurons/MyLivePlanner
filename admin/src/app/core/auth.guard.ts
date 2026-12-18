@@ -18,6 +18,14 @@ export const adminGuard: CanActivateFn = () => {
   return api.checkSession().pipe(map(p => decide(router, p, 'app')));
 };
 
+/** A page that needs one permission of the admin's role (route data.permission). */
+export const permissionGuard: CanActivateFn = route => {
+  const api = inject(AdminApiService);
+  const router = inject(Router);
+  const need = route.data?.['permission'] as string | undefined;
+  return !need || api.can(need) ? true : router.createUrlTree(['/forbidden']);
+};
+
 /** The TOTP enrollment page: signed in by password, TOTP not yet passed. */
 export const mfaGuard: CanActivateFn = () => {
   const api = inject(AdminApiService);

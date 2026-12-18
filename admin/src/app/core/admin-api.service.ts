@@ -9,6 +9,24 @@ export interface AdminProfile {
   fullName: string;
   mfaEnabled: boolean;
   mfaPassed: boolean;
+  role?: string | null;
+  permissions?: string[];
+}
+
+export interface AdminAccount {
+  id: string;
+  email: string;
+  fullName: string;
+  role: string | null;
+  active: boolean;
+  mfaEnabled: boolean;
+  createdAt: string;
+}
+
+export interface AdminRoleInfo {
+  code: string;
+  name: string;
+  permissions: string[];
 }
 
 export interface MfaSetup {
@@ -187,6 +205,30 @@ export class AdminApiService {
 
   setTicketStatus(id: string, status: string): Observable<SupportTicketItem> {
     return this.http.patch<SupportTicketItem>(`${this.baseUrl}/tickets/${id}`, { status });
+  }
+
+  can(permission: string): boolean {
+    return !!this.session()?.permissions?.includes(permission);
+  }
+
+  admins(): Observable<AdminAccount[]> {
+    return this.http.get<AdminAccount[]>(`${this.baseUrl}/admins`);
+  }
+
+  adminRoles(): Observable<AdminRoleInfo[]> {
+    return this.http.get<AdminRoleInfo[]>(`${this.baseUrl}/admins/roles`);
+  }
+
+  createAdmin(a: { email: string; fullName: string; role: string; password: string }): Observable<AdminAccount> {
+    return this.http.post<AdminAccount>(`${this.baseUrl}/admins`, a);
+  }
+
+  updateAdmin(id: string, change: { role?: string; active?: boolean }): Observable<AdminAccount> {
+    return this.http.patch<AdminAccount>(`${this.baseUrl}/admins/${id}`, change);
+  }
+
+  resetAdminMfa(id: string): Observable<AdminAccount> {
+    return this.http.post<AdminAccount>(`${this.baseUrl}/admins/${id}/mfa/reset`, {});
   }
 
   subscriptions(): Observable<SubscriptionSummary[]> {

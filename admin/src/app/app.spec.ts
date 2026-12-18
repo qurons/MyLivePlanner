@@ -27,6 +27,14 @@ describe('Admin app', () => {
 
   afterEach(() => http.verify());
 
+  it('shows only the sections the role allows', () => {
+    api.session.set({ id: 'a', email: 'a@b.c', fullName: 'A', mfaEnabled: true, mfaPassed: true,
+      role: 'SUPPORT', permissions: ['DASHBOARD_READ', 'USERS_READ', 'TICKETS_READ'] });
+    const routes = TestBed.createComponent(App).componentInstance.navItems().map(i => i.route);
+    expect(routes).toEqual(['/dashboard', '/users', '/content']);
+    expect(api.can('ADMINS_MANAGE')).toBe(false);
+  });
+
   it('creates the shell', () => {
     expect(TestBed.createComponent(App).componentInstance).toBeTruthy();
   });

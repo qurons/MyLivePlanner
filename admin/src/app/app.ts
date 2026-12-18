@@ -33,14 +33,21 @@ export class App {
     return name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('');
   });
 
-  readonly navItems = [
-    { label: 'Dashboard', route: '/dashboard' },
-    { label: 'Foydalanuvchilar', route: '/users' },
-    { label: 'Obunalar', route: '/billing' },
-    { label: 'AI boshqaruvi', route: '/ai' },
-    { label: 'Murojaatlar', route: '/content' },
-    { label: 'Tizim va Xavfsizlik', route: '/operations' }
+  private readonly allNavItems = [
+    { label: 'Dashboard', route: '/dashboard', permission: 'DASHBOARD_READ' },
+    { label: 'Foydalanuvchilar', route: '/users', permission: 'USERS_READ' },
+    { label: 'Obunalar', route: '/billing', permission: 'BILLING_READ' },
+    { label: 'AI boshqaruvi', route: '/ai', permission: 'AI_READ' },
+    { label: 'Murojaatlar', route: '/content', permission: 'TICKETS_READ' },
+    { label: 'Tizim va Xavfsizlik', route: '/operations', permission: 'FLAGS_READ' },
+    { label: 'Adminlar', route: '/admins', permission: 'ADMINS_MANAGE' }
   ];
+
+  /** Only the sections the admin's role may open. */
+  readonly navItems = computed(() => {
+    this.api.session();
+    return this.allNavItems.filter(i => this.api.can(i.permission));
+  });
 
   toggleTheme() {
     const next = !this.api.darkMode();

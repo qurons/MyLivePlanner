@@ -10,7 +10,7 @@
       </div>
 
       <nav class="nav">
-        @for (item of navItems; track item.route) {
+        @for (item of navItems(); track item.route) {
           <a [routerLink]="item.route" routerLinkActive="active" class="nav-item">{{ item.label }}</a>
         }
       </nav>
@@ -20,7 +20,7 @@
           <div class="avatar">{{ initials() }}</div>
           <div>
             <div class="admin-name">{{ s.fullName || s.email }}</div>
-            <div class="admin-role">{{ s.email }} · 2FA yoqilgan</div>
+            <div class="admin-role">{{ s.role || 'rol yoʻq' }} · 2FA yoqilgan</div>
           </div>
         </div>
       }
