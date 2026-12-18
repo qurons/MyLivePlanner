@@ -123,7 +123,8 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafanadata:/var/lib/grafana
-    mem_limit: 256m
+    # Grafana 13 needs ~300 MB at startup; 256 MB made it restart in a loop.
+    mem_limit: 512m
     networks: [internal]
 
 volumes:
