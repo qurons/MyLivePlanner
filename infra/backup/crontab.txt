@@ -1,3 +1,5 @@
 # Daily production DB backup, 02:30 UTC (07:30 Tashkent). Installed in the
 # ubuntu user's crontab on the VPS; see infra/DEPLOY.md "Database backups".
 30 2 * * * /opt/mylive/app/infra/backup/backup.sh >> /opt/mylive/backups/backup.log 2>&1
+# Encrypted off-site copy of the newest dump to Google Drive, 03:00 UTC (offsite.sh).
+0 3 * * * /opt/mylive/app/infra/backup/offsite.sh >> /opt/mylive/backups/offsite.log 2>&1
