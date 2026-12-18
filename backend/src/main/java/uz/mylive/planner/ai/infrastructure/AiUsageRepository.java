@@ -13,6 +13,8 @@ public interface AiUsageRepository extends JpaRepository<AiUsage, UUID> {
 
     long countByCreatedAtAfter(Instant after);
 
+    java.util.Optional<AiUsage> findTopByUserIdAndFeatureOrderByCreatedAtDesc(UUID userId, String feature);
+
     @org.springframework.data.jpa.repository.Query("select coalesce(sum(u.costUsd), 0) from AiUsage u where u.createdAt > :after")
     java.math.BigDecimal sumCostSince(@org.springframework.data.repository.query.Param("after") Instant after);
 }

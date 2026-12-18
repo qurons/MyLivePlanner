@@ -30,7 +30,8 @@ spring:
       api-key: ${ANTHROPIC_API_KEY:disabled-dev-key}
       chat:
         options:
-          model: claude-sonnet-4-5-20250929
+          # Default only; each feature picks its model (app.ai.default-heavy-model / -light-model).
+          model: claude-sonnet-5-5
   modulith:
     events:
       jdbc:
