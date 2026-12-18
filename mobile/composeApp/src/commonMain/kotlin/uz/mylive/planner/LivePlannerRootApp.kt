@@ -51,6 +51,7 @@ import uz.mylive.planner.feature.planner.PlannerScreen
 import uz.mylive.planner.feature.planner.PlannerStore
 import uz.mylive.planner.feature.today.TodayScreen
 import uz.mylive.planner.feature.today.TodayStore
+import androidx.compose.foundation.verticalScroll
 
 enum class MainTab {
     TODAY, PLANNER, GOALS, FINANCE, AI;
@@ -125,6 +126,9 @@ fun LivePlannerRootApp(
         if (api.isSignedIn) scope.launch { runCatching { api.updateProfile(patch) } }
     }
     var showSettings by remember { mutableStateOf(false) }
+    // The server keeps only a hash of the link, so it is shown right after it is made and not stored.
+    var calendarLink by remember { mutableStateOf<uz.mylive.planner.core.network.CalendarFeedDto?>(null) }
+    var calendarFailed by remember { mutableStateOf(false) }
 
     // Signed in now, or already at launch? Decides what to do with local data of unknown owner.
     val signedInAtLaunch = remember { api.isSignedIn }
@@ -227,7 +231,10 @@ fun LivePlannerRootApp(
                 onDismissRequest = { showSettings = false },
                 title = { Text(strings.settingsTitle) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(strings.darkTheme)
                             Switch(checked = darkTheme, onCheckedChange = {
@@ -256,6 +263,26 @@ fun LivePlannerRootApp(
                                     label = { Text(option.nativeName) }
                                 )
                             }
+                        }
+                        if (api.isSignedIn) {
+                            CalendarFeedSection(
+                                link = calendarLink,
+                                failed = calendarFailed,
+                                onCreate = {
+                                    scope.launch {
+                                        runCatching { api.createCalendarFeed() }
+                                            .onSuccess { calendarLink = it; calendarFailed = false }
+                                            .onFailure { calendarFailed = true }
+                                    }
+                                },
+                                onOff = {
+                                    scope.launch {
+                                        runCatching { api.revokeCalendarFeed() }
+                                            .onSuccess { calendarLink = null; calendarFailed = false }
+                                            .onFailure { calendarFailed = true }
+                                    }
+                                }
+                            )
                         }
                     }
                 },

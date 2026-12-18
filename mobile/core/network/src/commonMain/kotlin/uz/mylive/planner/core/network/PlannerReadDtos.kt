@@ -51,3 +51,6 @@ data class OdysseyPlanDto(
     val coherence: Int = 50,
     val chosen: Boolean = false,
 )
+
+@kotlinx.serialization.Serializable
+data class CalendarFeedDto(val url: String, val webcalUrl: String)

@@ -198,6 +198,20 @@ class PlannerApiClient(
         }
     }
 
+    /** A new private calendar link; any earlier link stops working. */
+    suspend fun createCalendarFeed(): CalendarFeedDto =
+        authed {
+            method = HttpMethod.Post
+            url("$baseUrl/calendar-feed")
+        }.body()
+
+    suspend fun revokeCalendarFeed() {
+        authed {
+            method = HttpMethod.Delete
+            url("$baseUrl/calendar-feed")
+        }
+    }
+
     suspend fun categories(): List<CategoryDto> = get("categories")
     suspend fun budgets(periodMonth: String): List<BudgetDto> = get("budgets/$periodMonth")
     suspend fun transactions(fromIso: String, toIso: String): List<RemoteTransactionDto> =
