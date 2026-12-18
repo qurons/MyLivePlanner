@@ -112,11 +112,16 @@ class NotificationDispatchTest {
         NotificationJob due = job("BUDGET_THRESHOLD_80", now.minusSeconds(5));
         NotificationJob later = job("BUDGET_THRESHOLD_80", now.plus(Duration.ofHours(1)));
 
-        dispatcher.dispatchDue(now);
+        dispatcher.run(); // the scheduler's own entry point
 
         assertThat(push.sent).containsExactly(new Sent("live-token", "Израсходовано 80% бюджета", "Потрачено 920 000 / 1 100 000 в этом месяце."));
         assertThat(statusOf(due)).isEqualTo("SENT");
         assertThat(statusOf(later)).isEqualTo("PENDING");
+
+        // A sent job is never sent again.
+        push.sent.clear();
+        dispatcher.run();
+        assertThat(push.sent).isEmpty();
 
         // The dead token was dropped: the next push only goes to the live device.
         push.sent.clear();

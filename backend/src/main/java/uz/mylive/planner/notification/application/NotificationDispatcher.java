@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import uz.mylive.planner.identity.api.IdentityApi;
 import uz.mylive.planner.notification.domain.NotificationJob;
 import uz.mylive.planner.notification.infrastructure.NotificationJobRepository;
@@ -54,11 +53,16 @@ public class NotificationDispatcher {
         }
     }
 
-    @Transactional
+    /**
+     * Each job's outcome is saved right after its send, not at the end of a transaction: run() calls
+     * this on the same object (no transaction proxy), and a crash mid-batch must not re-send the jobs
+     * already delivered.
+     */
     public int dispatchDue(Instant now) {
         List<NotificationJob> due = jobs.findTop100ByStatusAndSendAtLessThanEqualOrderBySendAtAsc("PENDING", now);
         for (NotificationJob job : due) {
             job.setStatus(deliver(job, now));
+            jobs.save(job);
         }
         return due.size();
     }
