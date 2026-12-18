@@ -54,6 +54,7 @@ public class AdminSecurityConfig {
                         // Every other admin action needs the TOTP-verified session and the role's permission.
                         .requestMatchers(HttpMethod.GET, "/api/admin/v1/dashboard/**").hasAuthority(Permission.DASHBOARD_READ.authority())
                         .requestMatchers(HttpMethod.GET, "/api/admin/v1/users", "/api/admin/v1/users/**").hasAuthority(Permission.USERS_READ.authority())
+                        .requestMatchers(HttpMethod.GET, "/api/admin/v1/push/users").hasAuthority(Permission.USERS_READ.authority())
                         .requestMatchers(HttpMethod.POST, "/api/admin/v1/users/*/block").hasAuthority(Permission.USERS_BLOCK.authority())
                         .requestMatchers(HttpMethod.POST, "/api/admin/v1/users/*/premium").hasAuthority(Permission.USERS_PREMIUM.authority())
                         .requestMatchers(HttpMethod.GET, "/api/admin/v1/subscriptions").hasAuthority(Permission.BILLING_READ.authority())
