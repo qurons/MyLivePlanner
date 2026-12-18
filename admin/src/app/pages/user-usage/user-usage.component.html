@@ -1,0 +1,117 @@
+<div class="page-head">
+  <div>
+    <h1>AI sarfi va push</h1>
+    <p class="subtitle">Har bir foydalanuvchi boʻyicha AI xarajati va push holati (faqat meta-maʼlumot)</p>
+  </div>
+</div>
+
+<div class="tabs" role="tablist" aria-label="Boʻlimlar">
+  @if (canAi()) {
+    <button type="button" role="tab" class="tab" id="tab-ai" aria-controls="panel-ai"
+            [class.active]="tab() === 'ai'" [attr.aria-selected]="tab() === 'ai'" (click)="openTab('ai')">AI sarfi (foydalanuvchi boʻyicha)</button>
+  }
+  @if (canPush()) {
+    <button type="button" role="tab" class="tab" id="tab-push" aria-controls="panel-push"
+            [class.active]="tab() === 'push'" [attr.aria-selected]="tab() === 'push'" (click)="openTab('push')">Push holati (foydalanuvchi boʻyicha)</button>
+  }
+</div>
+
+@if (tab() === 'ai' && canAi()) {
+  <section class="ufq-card" role="tabpanel" id="panel-ai" aria-labelledby="tab-ai">
+    <div class="toolbar">
+      <span class="muted">Davr:</span>
+      @for (d of periods; track d) {
+        <button type="button" class="btn period" [class.btn--accent]="days() === d" [attr.aria-pressed]="days() === d"
+                [disabled]="costsLoading()" (click)="setDays(d)">{{ d }} kun</button>
+      }
+      <button type="button" class="btn refresh" (click)="loadCosts()" [disabled]="costsLoading()">Yangilash</button>
+    </div>
+
+    @if (costsError()) { <div class="error-box" role="alert">{{ costsError() }}</div> }
+
+    <table class="data-table">
+      <thead>
+        <tr><th>Foydalanuvchi</th><th class="num">Soʻrovlar</th><th class="num">Token (kirish)</th><th class="num">Token (chiqish)</th>
+          <th class="num">Xarajat, USD</th><th class="num">Xato</th><th>Oxirgi foydalanish</th></tr>
+      </thead>
+      <tbody>
+        @for (c of costs(); track c.userId) {
+          <tr class="cost-row">
+            <td>{{ c.email || '—' }}<div class="muted">{{ c.userId }}</div></td>
+            <td class="num">{{ c.requests | number }}</td>
+            <td class="num">{{ c.tokensIn | number }}</td>
+            <td class="num">{{ c.tokensOut | number }}</td>
+            <td class="num cost">${{ c.costUsd | number: '1.4-4' }}</td>
+            <td class="num">
+              @if (c.failed > 0) { <span class="ufq-badge ufq-badge--red">{{ c.failed }}</span> } @else { 0 }
+            </td>
+            <td class="muted">{{ c.lastUsedAt | date: 'yyyy-MM-dd HH:mm' }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="7" class="empty">{{ costsLoading() ? 'Yuklanmoqda…' : 'Bu davrda AI soʻrovlari yoʻq' }}</td></tr>
+        }
+      </tbody>
+      @if (costs().length > 0) {
+        <tfoot>
+          <tr class="total-row">
+            <td>Jami ({{ costs().length }} ta foydalanuvchi)</td>
+            <td class="num">{{ totals().requests | number }}</td>
+            <td class="num">{{ totals().tokensIn | number }}</td>
+            <td class="num">{{ totals().tokensOut | number }}</td>
+            <td class="num cost total-cost">${{ totals().costUsd | number: '1.4-4' }}</td>
+            <td class="num">{{ totals().failed | number }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      }
+    </table>
+    @if (costs().length >= limit) {
+      <p class="muted">Eng koʻp sarflagan {{ limit }} ta foydalanuvchi koʻrsatilgan; jami faqat shu roʻyxat boʻyicha.</p>
+    }
+  </section>
+}
+
+@if (tab() === 'push' && canPush()) {
+  <section class="ufq-card" role="tabpanel" id="panel-push" aria-labelledby="tab-push">
+    <form class="toolbar" (ngSubmit)="loadPush()">
+      <label class="sr-only" for="push-q">Email boʻyicha qidirish</label>
+      <input id="push-q" class="input" name="q" [(ngModel)]="query" placeholder="Email boʻyicha qidirish" />
+      <button class="btn btn--accent" type="submit" [disabled]="pushLoading()">Qidirish</button>
+    </form>
+
+    @if (pushError()) { <div class="error-box" role="alert">{{ pushError() }}</div> }
+
+    <table class="data-table">
+      <thead>
+        <tr><th>Foydalanuvchi</th><th class="num">Qurilmalar</th><th class="num">Tokenli</th><th>Platformalar</th>
+          <th>Oxirgi faollik</th><th>Oxirgi push</th><th class="num">Yuborilgan (7 kun)</th><th class="num">Xato (7 kun)</th></tr>
+      </thead>
+      <tbody>
+        @for (r of pushRows(); track r.userId) {
+          <tr class="push-row" [class.warn-no-token]="noToken(r)" [class.warn-failed]="hasFailures(r)">
+            <td>
+              {{ r.email || '—' }}<div class="muted">{{ r.userId }}</div>
+              @if (noToken(r)) { <span class="ufq-badge ufq-badge--gold">Push token yoʻq</span> }
+            </td>
+            <td class="num">{{ r.devices }}</td>
+            <td class="num">{{ r.devicesWithToken }}</td>
+            <td>{{ r.platforms.length ? r.platforms.join(', ') : '—' }}</td>
+            <td class="muted">{{ r.lastSeenAt ? (r.lastSeenAt | date: 'yyyy-MM-dd HH:mm') : '—' }}</td>
+            <td>
+              @if (r.lastPushStatus) {
+                <span class="ufq-badge ufq-badge--neutral">{{ r.lastPushStatus }}</span>
+                <div class="muted">{{ r.lastPushAt | date: 'yyyy-MM-dd HH:mm' }}</div>
+              } @else { — }
+            </td>
+            <td class="num">{{ r.sentLast7d }}</td>
+            <td class="num">
+              @if (hasFailures(r)) { <span class="ufq-badge ufq-badge--red">{{ r.failedLast7d }}</span> } @else { 0 }
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="8" class="empty">{{ pushLoading() ? 'Yuklanmoqda…' : 'Foydalanuvchi topilmadi' }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+}

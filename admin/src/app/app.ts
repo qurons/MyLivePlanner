@@ -34,19 +34,20 @@ export class App {
   });
 
   private readonly allNavItems = [
-    { label: 'Dashboard', route: '/dashboard', permission: 'DASHBOARD_READ' },
-    { label: 'Foydalanuvchilar', route: '/users', permission: 'USERS_READ' },
-    { label: 'Obunalar', route: '/billing', permission: 'BILLING_READ' },
-    { label: 'AI boshqaruvi', route: '/ai', permission: 'AI_READ' },
-    { label: 'Murojaatlar', route: '/content', permission: 'TICKETS_READ' },
-    { label: 'Tizim va Xavfsizlik', route: '/operations', permission: 'FLAGS_READ' },
-    { label: 'Adminlar', route: '/admins', permission: 'ADMINS_MANAGE' }
+    { label: 'Dashboard', route: '/dashboard', permissions: ['DASHBOARD_READ'] },
+    { label: 'Foydalanuvchilar', route: '/users', permissions: ['USERS_READ'] },
+    { label: 'Obunalar', route: '/billing', permissions: ['BILLING_READ'] },
+    { label: 'AI boshqaruvi', route: '/ai', permissions: ['AI_READ'] },
+    { label: 'AI sarfi va push', route: '/usage', permissions: ['AI_READ', 'USERS_READ'] },
+    { label: 'Murojaatlar', route: '/content', permissions: ['TICKETS_READ'] },
+    { label: 'Tizim va Xavfsizlik', route: '/operations', permissions: ['FLAGS_READ'] },
+    { label: 'Adminlar', route: '/admins', permissions: ['ADMINS_MANAGE'] }
   ];
 
   /** Only the sections the admin's role may open. */
   readonly navItems = computed(() => {
     this.api.session();
-    return this.allNavItems.filter(i => this.api.can(i.permission));
+    return this.allNavItems.filter(i => this.api.canAny(i.permissions));
   });
 
   toggleTheme() {

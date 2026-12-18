@@ -18,12 +18,17 @@ export const adminGuard: CanActivateFn = () => {
   return api.checkSession().pipe(map(p => decide(router, p, 'app')));
 };
 
-/** A page that needs one permission of the admin's role (route data.permission). */
+/**
+ * A page that needs one permission of the admin's role (route data.permission), or at least one
+ * of several (route data.anyPermission). The server still checks every request.
+ */
 export const permissionGuard: CanActivateFn = route => {
   const api = inject(AdminApiService);
   const router = inject(Router);
   const need = route.data?.['permission'] as string | undefined;
-  return !need || api.can(need) ? true : router.createUrlTree(['/forbidden']);
+  const any = route.data?.['anyPermission'] as string[] | undefined;
+  const ok = (!need || api.can(need)) && (!any || api.canAny(any));
+  return ok ? true : router.createUrlTree(['/forbidden']);
 };
 
 /** The TOTP enrollment page: signed in by password, TOTP not yet passed. */

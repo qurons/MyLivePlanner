@@ -17,6 +17,7 @@ export const routes: Routes = [
       { path: 'users', canActivate: [permissionGuard], data: { permission: 'USERS_READ' }, loadComponent: () => import('./pages/users/users.component').then(m => m.UsersComponent) },
       { path: 'billing', canActivate: [permissionGuard], data: { permission: 'BILLING_READ' }, loadComponent: () => import('./pages/billing/billing.component').then(m => m.BillingComponent) },
       { path: 'ai', canActivate: [permissionGuard], data: { permission: 'AI_READ' }, loadComponent: () => import('./pages/ai-management/ai-management.component').then(m => m.AiManagementComponent) },
+      { path: 'usage', canActivate: [permissionGuard], data: { anyPermission: ['AI_READ', 'USERS_READ'] }, loadComponent: () => import('./pages/user-usage/user-usage.component').then(m => m.UserUsageComponent) },
       { path: 'content', canActivate: [permissionGuard], data: { permission: 'TICKETS_READ' }, loadComponent: () => import('./pages/content-support/content-support.component').then(m => m.ContentSupportComponent) },
       { path: 'operations', canActivate: [permissionGuard], data: { permission: 'FLAGS_READ' }, loadComponent: () => import('./pages/operations/operations.component').then(m => m.OperationsComponent) },
       { path: 'admins', canActivate: [permissionGuard], data: { permission: 'ADMINS_MANAGE' }, loadComponent: () => import('./pages/admins/admins.component').then(m => m.AdminsComponent) },

@@ -1,0 +1,19 @@
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.tab {
+  border: 1px solid var(--mlp-line); background: var(--mlp-card); color: var(--mlp-ink);
+  border-radius: 999px; padding: 8px 16px; font-weight: 600; font-size: 13px; cursor: pointer;
+}
+.tab.active { background: var(--mlp-night); color: #fff; border-color: var(--mlp-night); }
+.toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar .input { max-width: 320px; }
+.refresh { margin-left: auto; }
+.num { text-align: right !important; white-space: nowrap; }
+.cost { font-variant-numeric: tabular-nums; }
+.total-row td { font-weight: 700; border-top: 2px solid var(--mlp-line); }
+tr.warn-no-token { background: rgba(242, 179, 61, 0.12); }
+tr.warn-failed { background: rgba(194, 59, 59, 0.08); }
+tr.warn-no-token.warn-failed { background: rgba(194, 59, 59, 0.12); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;
+}

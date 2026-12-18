@@ -103,6 +103,32 @@ export interface SubscriptionSummary {
   currentPeriodEnd: string | null;
 }
 
+/** One user's AI spend over a period (GET /ai/costs/users). Sorted by costUsd, highest first. */
+export interface AiUserCost {
+  userId: string;
+  email: string | null;
+  requests: number;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number;
+  failed: number;
+  lastUsedAt: string;
+}
+
+/** One user's push delivery state (GET /push/users). Counters cover the last 7 days. */
+export interface PushUserStatus {
+  userId: string;
+  email: string | null;
+  devices: number;
+  devicesWithToken: number;
+  platforms: string[];
+  lastSeenAt: string | null;
+  lastPushStatus: string | null;
+  lastPushAt: string | null;
+  sentLast7d: number;
+  failedLast7d: number;
+}
+
 /**
  * Typed client for the admin API. Only real server data is shown: there is no demo data and no
  * optimistic update, and every failure reaches the caller so the page can show it.
@@ -187,6 +213,19 @@ export class AdminApiService {
     return this.http.post<AiPromptItem>(`${this.baseUrl}/ai/prompts`, p);
   }
 
+  /** Per-user AI cost for the last `days` days (needs AI_READ). */
+  aiUserCosts(days: number, limit = 50): Observable<AiUserCost[]> {
+    const params = new HttpParams().set('days', String(days)).set('limit', String(limit));
+    return this.http.get<AiUserCost[]>(`${this.baseUrl}/ai/costs/users`, { params });
+  }
+
+  /** Per-user push status, optionally filtered by an email substring (needs USERS_READ). */
+  pushUsers(q?: string, limit = 50): Observable<PushUserStatus[]> {
+    let params = new HttpParams().set('limit', String(limit));
+    if (q && q.trim()) params = params.set('q', q.trim());
+    return this.http.get<PushUserStatus[]>(`${this.baseUrl}/push/users`, { params });
+  }
+
   featureFlags(): Observable<FeatureFlagItem[]> {
     return this.http.get<FeatureFlagItem[]>(`${this.baseUrl}/feature-flags`);
   }
@@ -209,6 +248,11 @@ export class AdminApiService {
 
   can(permission: string): boolean {
     return !!this.session()?.permissions?.includes(permission);
+  }
+
+  /** True when the admin's role has at least one of the permissions. */
+  canAny(permissions: readonly string[]): boolean {
+    return permissions.some(p => this.can(p));
   }
 
   admins(): Observable<AdminAccount[]> {

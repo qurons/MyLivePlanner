@@ -31,8 +31,18 @@ describe('Admin app', () => {
     api.session.set({ id: 'a', email: 'a@b.c', fullName: 'A', mfaEnabled: true, mfaPassed: true,
       role: 'SUPPORT', permissions: ['DASHBOARD_READ', 'USERS_READ', 'TICKETS_READ'] });
     const routes = TestBed.createComponent(App).componentInstance.navItems().map(i => i.route);
-    expect(routes).toEqual(['/dashboard', '/users', '/content']);
+    expect(routes).toEqual(['/dashboard', '/users', '/usage', '/content']);
     expect(api.can('ADMINS_MANAGE')).toBe(false);
+  });
+
+  it('shows the usage section to a role with either AI_READ or USERS_READ', () => {
+    api.session.set({ id: 'a', email: 'a@b.c', fullName: 'A', mfaEnabled: true, mfaPassed: true,
+      role: 'AI', permissions: ['AI_READ'] });
+    const app = TestBed.createComponent(App).componentInstance;
+    expect(app.navItems().map(i => i.route)).toEqual(['/ai', '/usage']);
+    api.session.set({ id: 'a', email: 'a@b.c', fullName: 'A', mfaEnabled: true, mfaPassed: true,
+      role: 'BILLING', permissions: ['BILLING_READ'] });
+    expect(app.navItems().map(i => i.route)).toEqual(['/billing']);
   });
 
   it('creates the shell', () => {
