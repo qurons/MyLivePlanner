@@ -69,8 +69,19 @@ dependencies {
     testRuntimeOnly("com.h2database:h2")
 }
 
-tasks.withType<Test> {
-    useJUnitPlatform()
+tasks.named<Test>("test") {
+    useJUnitPlatform { excludeTags("ai-eval") }
+}
+
+// Golden-case eval against the real model (costs tokens). Needs ANTHROPIC_API_KEY; report in
+// build/reports/ai-eval/report.md. Run after changing a prompt or the model.
+tasks.register<Test>("aiEval") {
+    description = "Runs the AI golden cases against the real model."
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("ai-eval") }
+    outputs.upToDateWhen { false }
 }
 
 // `./gradlew bootRun` uses the dev profile (public dev-only secrets) unless a profile is given.
