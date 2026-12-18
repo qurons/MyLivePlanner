@@ -1,5 +1,6 @@
 package uz.mylive.planner.core.database
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 
@@ -86,8 +87,15 @@ data class OutboxEntity(
     val entityId: String,
     val op: String, // UPSERT, DELETE
     val payloadJson: String,
-    val createdAt: Long
+    val createdAt: Long,
+    /** [OUTBOX_PENDING] waits to be pushed; [OUTBOX_REJECTED] was refused by the server and waits for the user. */
+    @ColumnInfo(defaultValue = "'$OUTBOX_PENDING'") val state: String = OUTBOX_PENDING,
+    /** The server's reason code for a rejected change, e.g. INVALID_FIELD. */
+    val rejectReason: String? = null
 )
+
+const val OUTBOX_PENDING = "PENDING"
+const val OUTBOX_REJECTED = "REJECTED"
 
 @Entity(tableName = "sync_state")
 data class SyncStateEntity(

@@ -19,6 +19,11 @@ offline edits. SDD §8 forbids a global last-write-wins policy and asks for per-
 generated on the device (UUIDv7). `data` carries only the fields the device changed (a patch).
 The response is still `{accepted, rejected[{changeId, reason}], serverSeq}`.
 
+`clientUpdatedAt` is ISO-8601 in UTC, e.g. `2026-12-18T08:47:33.123Z` (AUD-003). The server ignores
+a time more than a day ahead of its own clock: app versions before AUD-003 sent epoch millis as a
+string, which Jackson reads as epoch seconds (a year far in the future). Such an item is applied
+without a client time.
+
 ### Server processing
 
 1. Each item runs in its own database transaction, so one bad item never rolls back the batch.
@@ -38,16 +43,18 @@ The response is still `{accepted, rejected[{changeId, reason}], serverSeq}`.
 | Any | **Delete wins** over a later stale edit. The edit is accepted, logged in `conflict_log` (`DELETE_WINS`), and the tombstone is re-published. A DELETE of an unknown id is an accepted no-op. |
 | Goal | Field-aware patch for `title`, `why`, `level`, `parentId`, `metricType`, `startValue`, `targetValue`, `dueDate`, `status`. `progress` is server-computed and ignored. A changed `currentValue` is recorded as a **check-in** (history kept), never as a blind overwrite. |
 | Task | Field-aware patch for `title`, `notes`, `goalId`, `dueDate`, `startTime`, `durationMin`, `quadrant`, `isBigRock`, `isMit`. `status` is an idempotent state transition: DONE sets `completedAt` once, and leaving DONE clears it. |
-| Habit | Field-aware patch for definition fields (`title`, `identityStatement`, `minimalVersion`, `cueTime`, `cuePlace`, `goalId`). Streaks are server-computed and ignored. Occurrences are not synced yet; they will be unique per `(habit_id, occurrence_date)`. |
+| Habit | Field-aware patch for definition fields (`title`, `identityStatement`, `minimalVersion`, `cueTime`, `cuePlace`, `goalId`). Streaks are server-computed and ignored. A **check-in** rides on the habit UPSERT as `checkinDate` (`yyyy-MM-dd`, the device's day) and `checkinDone` (default true): it sets or takes back that day's `habit_logs` row (unique per `(habit_id, log_date)`), then the streaks are recomputed. The feed's habit payload carries `lastDoneDate`, from which a device derives "done today" (AUD-006). |
 | Account | Patch for `name`, `type`, `archived`. `currency` is fixed at creation. `balance` is derived from the ledger and ignored. |
 | Transaction | **Append-only ledger.** UPSERT of a new id creates the entry and updates the balance. UPSERT of an existing id with the same content is a no-op; with different content it is rejected (`IMMUTABLE_ENTRY`): the device must post a compensating entry. DELETE soft-deletes the entry and reverses its balance effect. |
 
 ### Rejection reasons
 
 `MISSING_CHANGE_ID`, `UNKNOWN_ENTITY`, `UNKNOWN_OP`, `MISSING_ENTITY_ID`, `PAYLOAD_TOO_LARGE`,
-`NOT_OWNED`, `INVALID_FIELD`, `MISSING_REFERENCE`, `IMMUTABLE_ENTRY`, `DUPLICATE_CHANGE_ID` (another account already used the id), `DOMAIN_RULE` (a domain check refused it, with its error `code`). A device drops a rejected item from its
-outbox (retrying a deterministic rejection cannot succeed) and relies on the pull for the canonical
-state.
+`NOT_OWNED`, `INVALID_FIELD`, `MISSING_REFERENCE`, `IMMUTABLE_ENTRY`, `DUPLICATE_CHANGE_ID` (another account already used the id), `DOMAIN_RULE` (a domain check refused it, with its error `code`). A device keeps a rejected item in its
+outbox marked `REJECTED` with its reason, out of the push queue, so it survives a restart and the user
+can send it again (e.g. after the cause went away) or discard it (AUD-004). A newer local change to
+the same record replaces it. Pulls are not held back by rejected items, so the canonical state still
+arrives.
 
 ## Consequences
 

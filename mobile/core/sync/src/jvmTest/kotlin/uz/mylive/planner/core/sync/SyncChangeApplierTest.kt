@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 class SyncChangeApplierTest {
 
     private fun applier(db: PlannerDatabase) =
-        SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao()) { 5_000L }
+        SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao(), nowMs = { 5_000L })
 
     private fun change(seq: Long, entity: String, id: String, op: String, payload: String) =
         SyncChangeDto(seq, entity, id, op, Json.parseToJsonElement(payload).jsonObject)

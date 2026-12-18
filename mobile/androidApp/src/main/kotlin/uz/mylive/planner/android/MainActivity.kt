@@ -9,7 +9,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import org.koin.core.context.GlobalContext
 import uz.mylive.planner.LivePlannerRootApp
-import uz.mylive.planner.core.database.openEncryptedAndroidDatabase
 import uz.mylive.planner.core.network.KeystoreTokenStore
 import uz.mylive.planner.initPlannerKoin
 
@@ -24,7 +23,7 @@ class MainActivity : ComponentActivity() {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        val db = openEncryptedAndroidDatabase(applicationContext)
+        val db = AndroidAppGraph.database(applicationContext)
         GlobalContext.stopKoin()
         val koin = initPlannerKoin(
             db = db,
@@ -32,10 +31,18 @@ class MainActivity : ComponentActivity() {
             tokenStore = KeystoreTokenStore(applicationContext),
             google = AndroidGoogleSignIn(this, BuildConfig.GOOGLE_WEB_CLIENT_ID),
             prefs = SharedPreferenceStore(applicationContext),
-            push = AndroidPush.tokenProvider
+            push = AndroidPush.tokenProvider,
+            connectivity = AndroidConnectivity(applicationContext)
         )
+        SyncWorker.schedulePeriodic(applicationContext)
         setContent {
             LivePlannerRootApp(koin = koin)
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Changes made just before leaving the app still reach the server without reopening it.
+        SyncWorker.syncSoon(applicationContext)
     }
 }

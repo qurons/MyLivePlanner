@@ -199,12 +199,11 @@ class SyncEngineDiagnosticsTest {
         assertTrue(engine.synchronize().isSuccess)
         var d = engine.observeDiagnostics().first()
         assertEquals(SyncRecoveryState.CHANGES_REJECTED, d.recoveryState)
-        assertEquals(listOf(SyncRejection("transaction", "tx-1", "IMMUTABLE_ENTRY")), d.rejections)
+        assertEquals(listOf(SyncRejection("transaction", "tx-1", "IMMUTABLE_ENTRY", "chg-bad")), d.rejections)
 
         engine.dismissRejections()
         d = engine.observeDiagnostics().first()
         assertTrue(d.rejections.isEmpty())
-        assertTrue(engine.lastRejected.value.isEmpty())
         assertEquals(SyncRecoveryState.UP_TO_DATE, d.recoveryState)
         db.close()
     }

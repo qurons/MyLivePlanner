@@ -19,7 +19,7 @@ import kotlinx.coroutines.IO
         OutboxEntity::class,
         SyncStateEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @ConstructedBy(PlannerDatabaseConstructor::class)
@@ -48,6 +48,7 @@ fun buildPlannerDatabase(
 ): PlannerDatabase {
     return builder
         .setDriver(driver)
+        .addMigrations(*PLANNER_MIGRATIONS)
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()
 }

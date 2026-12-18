@@ -323,20 +323,53 @@ public class PlanningService implements PlanningApi {
         Habit habit = habitRepo.findByIdAndUserIdAndDeletedAtIsNull(habitId, userId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Odat topilmadi"));
         LocalDate targetDate = date != null ? date : LocalDate.now();
-        HabitLog log = habitLogRepo.findByHabitIdAndLogDateAndDeletedAtIsNull(habitId, targetDate)
-                .orElseGet(() -> {
-                    HabitLog nl = new HabitLog();
-                    nl.setUserId(userId);
-                    nl.setHabitId(habitId);
-                    nl.setLogDate(targetDate);
-                    return nl;
-                });
+        HabitLog log = habitLogOf(userId, habitId, targetDate);
         log.setCount(count);
         log.setStatus(status != null ? status : HabitLog.Status.DONE);
         log.setNote(note);
         habitLogRepo.save(log);
+        return recomputeStreaks(habit);
+    }
 
-        List<HabitLog> logsDesc = habitLogRepo.findAllByHabitIdAndDeletedAtIsNullOrderByLogDateDesc(habitId);
+    /**
+     * A device check-in from sync (AUD-006): marks [date] done, or takes the mark back. One log per
+     * habit and day, so the same check-in from two devices lands on the same row.
+     */
+    @Transactional
+    public Habit checkinHabit(UUID userId, UUID habitId, LocalDate date, boolean done) {
+        Habit habit = habitRepo.findByIdAndUserIdAndDeletedAtIsNull(habitId, userId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Odat topilmadi"));
+        if (done) {
+            HabitLog log = habitLogOf(userId, habitId, date);
+            log.setStatus(HabitLog.Status.DONE);
+            if (log.getCount() < 1) log.setCount(1);
+            habitLogRepo.save(log);
+        } else {
+            habitLogRepo.findByHabitIdAndLogDate(habitId, date)
+                    .filter(l -> !l.isDeleted())
+                    .ifPresent(l -> {
+                        l.softDelete();
+                        habitLogRepo.save(l);
+                    });
+        }
+        return recomputeStreaks(habit);
+    }
+
+    /** The day's log, brought back if it was taken back earlier ((habit_id, log_date) is unique). */
+    private HabitLog habitLogOf(UUID userId, UUID habitId, LocalDate date) {
+        HabitLog log = habitLogRepo.findByHabitIdAndLogDate(habitId, date).orElseGet(() -> {
+            HabitLog nl = new HabitLog();
+            nl.setUserId(userId);
+            nl.setHabitId(habitId);
+            nl.setLogDate(date);
+            return nl;
+        });
+        log.setDeletedAt(null);
+        return log;
+    }
+
+    private Habit recomputeStreaks(Habit habit) {
+        List<HabitLog> logsDesc = habitLogRepo.findAllByHabitIdAndDeletedAtIsNullOrderByLogDateDesc(habit.getId());
         int current = PlanningCalculator.computeCurrentStreak(logsDesc);
         habit.setStreakCurrent(current);
         if (current > habit.getStreakBest()) {
@@ -579,6 +612,10 @@ public class PlanningService implements PlanningApi {
         p.put("cuePlace", saved.getCuePlace());
         p.put("streakCurrent", saved.getStreakCurrent());
         p.put("streakBest", saved.getStreakBest());
+        // The last day marked done; a device shows "done today" when it is its own today (AUD-006).
+        p.put("lastDoneDate", saved.getId() == null ? null : habitLogRepo
+                .findFirstByHabitIdAndStatusAndDeletedAtIsNullOrderByLogDateDesc(saved.getId(), HabitLog.Status.DONE)
+                .map(l -> l.getLogDate().toString()).orElse(null));
         publishSync(saved.getUserId(), "habit", saved.getId(), saved.getDeletedAt(), p);
         return saved;
     }

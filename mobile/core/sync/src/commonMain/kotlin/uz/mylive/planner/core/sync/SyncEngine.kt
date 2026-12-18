@@ -1,6 +1,9 @@
 package uz.mylive.planner.core.sync
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +21,17 @@ import uz.mylive.planner.core.network.PlannerApiClient
 import uz.mylive.planner.core.network.SyncItemDto
 import uz.mylive.planner.core.network.SyncPushRequestDto
 
-data class SyncRejection(val entity: String, val entityId: String, val reason: String)
+/** A local change the server refused; it stays on the device until the user retries or discards it (AUD-004). */
+data class SyncRejection(val entity: String, val entityId: String, val reason: String, val changeId: String = "")
+
+/**
+ * One local database per process, so one sync at a time per process: the foreground scheduler, the
+ * background worker and a manual "retry" never push or move the pull cursor concurrently (AUD-007).
+ */
+private val processSyncMutex = Mutex()
+
+/** clientUpdatedAt on the wire: ISO-8601 in UTC, e.g. 2026-12-18T08:47:33.123Z (ADR-0001, AUD-003). */
+fun epochMillisToIsoUtc(epochMs: Long): String = kotlin.time.Instant.fromEpochMilliseconds(epochMs).toString()
 
 enum class SyncStatus {
     SYNCED,
@@ -41,11 +54,12 @@ class SyncEngine(
     private val _status = MutableStateFlow(SyncStatus.SYNCED)
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
 
-    private val _lastRejected = MutableStateFlow<List<SyncRejection>>(emptyList())
-    /** Changes the server refused in the last push; the local copy is corrected by the next pull. */
-    val lastRejected: StateFlow<List<SyncRejection>> = _lastRejected.asStateFlow()
+    /** Changes the server refused. Persisted in the outbox, so they survive a restart. */
+    val rejections: Flow<List<SyncRejection>> = outboxDao.observeRejected().map { rows ->
+        rows.map { SyncRejection(it.entity, it.entityId, it.rejectReason ?: "UNKNOWN", it.changeId) }
+    }
 
-    /** Attempt/failure bookkeeping behind [observeDiagnostics]; rejections live in [_lastRejected]. */
+    /** Attempt/failure bookkeeping behind [observeDiagnostics]; rejections live in the outbox. */
     private data class AttemptState(
         val lastSyncedAtMs: Long? = null,
         val lastAttemptAtMs: Long? = null,
@@ -55,6 +69,10 @@ class SyncEngine(
 
     private val attempts = MutableStateFlow(AttemptState())
 
+    /** Why the latest attempt failed, or null after a success. Read by [SyncScheduler] to pick a retry delay. */
+    val lastFailure: SyncFailureKind? get() = attempts.value.lastFailure
+    val consecutiveFailures: Int get() = attempts.value.consecutiveFailures
+
     companion object {
         const val PULL_PAGE_SIZE = 200
     }
@@ -63,7 +81,7 @@ class SyncEngine(
 
     /** Status, pending count and failure/rejection details combined for user-visible recovery states. */
     fun observeDiagnostics(): Flow<SyncDiagnostics> =
-        combine(_status, outboxDao.observePendingCount(), attempts, _lastRejected) { status, pending, a, rejected ->
+        combine(_status, outboxDao.observePendingCount(), attempts, rejections) { status, pending, a, rejected ->
             SyncDiagnostics(
                 status = status,
                 pendingCount = pending,
@@ -82,9 +100,20 @@ class SyncEngine(
             }
         }
 
-    /** The user has seen the rejected changes; stop reporting them. */
-    fun dismissRejections() {
-        _lastRejected.value = emptyList()
+    /** Drops every rejected change; the server copy stays as the truth. */
+    suspend fun dismissRejections() {
+        outboxDao.deleteAllRejected()
+    }
+
+    /** Drops one rejected change. */
+    suspend fun discardRejected(changeId: String) {
+        outboxDao.deleteRejected(listOf(changeId))
+    }
+
+    /** Puts a rejected change back in the queue and syncs, e.g. after the reason went away. */
+    suspend fun retryRejected(changeId: String): Result<Long> {
+        if (outboxDao.requeueRejected(listOf(changeId)) > 0) _status.value = SyncStatus.PENDING
+        return synchronize()
     }
 
     suspend fun enqueueChange(changeId: String, entity: String, entityId: String, op: String, payloadJson: String, nowMs: Long) {
@@ -98,10 +127,15 @@ class SyncEngine(
                 createdAt = nowMs
             )
         )
+        // The newer change supersedes anything refused earlier for the same record.
+        outboxDao.deleteRejectedFor(entity, entityId)
         _status.value = SyncStatus.PENDING
     }
 
-    suspend fun synchronize(): Result<Long> {
+    /** Push then pull. Callers queue up behind a sync already running in this process. */
+    suspend fun synchronize(): Result<Long> = processSyncMutex.withLock { synchronizeLocked() }
+
+    private suspend fun synchronizeLocked(): Result<Long> {
         return runCatching {
             _status.value = SyncStatus.SYNCING
             attempts.update { it.copy(lastAttemptAtMs = nowMs()) }
@@ -112,7 +146,7 @@ class SyncEngine(
                         changeId = item.changeId,
                         entity = item.entity,
                         op = item.op,
-                        clientUpdatedAt = item.createdAt.toString(),
+                        clientUpdatedAt = epochMillisToIsoUtc(item.createdAt),
                         data = Json.parseToJsonElement(item.payloadJson).jsonObject
                     )
                 }
@@ -120,15 +154,13 @@ class SyncEngine(
                 if (pushRes.accepted.isNotEmpty()) {
                     outboxDao.deleteByIds(pushRes.accepted)
                 }
-                // A rejection is deterministic: keeping the item would block it and retry forever.
+                // A rejection is deterministic, so the change must not block the queue or retry forever.
+                // It is kept with its reason until the user retries or discards it.
                 val byId = pending.associateBy { it.changeId }
-                val rejected = pushRes.rejected.mapNotNull { r ->
-                    val item = r.changeId?.let(byId::get) ?: return@mapNotNull null
-                    SyncRejection(item.entity, item.entityId, r.reason)
+                pushRes.rejected.forEach { r ->
+                    val id = r.changeId ?: return@forEach
+                    if (id in byId) outboxDao.markRejected(id, r.reason)
                 }
-                val rejectedIds = pushRes.rejected.mapNotNull { it.changeId }.filter { it in byId }
-                if (rejectedIds.isNotEmpty()) outboxDao.deleteByIds(rejectedIds)
-                _lastRejected.value = rejected
             }
 
             // Pull pages until caught up. Each page is applied to the local database before its cursor

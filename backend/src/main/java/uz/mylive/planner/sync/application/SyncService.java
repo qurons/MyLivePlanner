@@ -97,7 +97,8 @@ public class SyncService {
                 rejected.add(Map.of("changeId", item.changeId(), "reason", "UNKNOWN_ENTITY"));
                 continue;
             }
-            SyncCommand command = new SyncCommand(userId, entity, op, entityId, new SyncData(item.data()), item.clientUpdatedAt());
+            SyncCommand command = new SyncCommand(userId, entity, op, entityId, new SyncData(item.data()),
+                    plausibleClientTime(item.clientUpdatedAt(), Instant.now()));
             try {
                 itemTx.executeWithoutResult(status -> applyOne(item.changeId(), handler, command));
                 accepted.add(item.changeId());
@@ -143,6 +144,17 @@ public class SyncService {
             logConflict(cmd, "LATER_PUSH_WINS", details);
         }
         markProcessed(changeId, cmd.userId());
+    }
+
+    /**
+     * clientUpdatedAt is ISO-8601 UTC (ADR-0001, AUD-003). A time more than a day ahead of the server
+     * is not trusted: old app versions sent epoch millis as a string, which reads as a year far in the
+     * future and would hide every concurrent edit from the conflict log. Such a change is still
+     * applied, just without a client time.
+     */
+    public static Instant plausibleClientTime(Instant clientUpdatedAt, Instant now) {
+        if (clientUpdatedAt == null || clientUpdatedAt.isAfter(now.plus(java.time.Duration.ofDays(1)))) return null;
+        return clientUpdatedAt;
     }
 
     private static String envelopeError(SyncItem item) {

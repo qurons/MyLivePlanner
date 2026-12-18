@@ -34,7 +34,9 @@ class SyncChangeApplier(
     private val habitDao: HabitDao,
     private val financeDao: FinanceDao,
     private val outboxDao: OutboxDao,
-    private val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
+    private val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
+    /** The device's calendar date for an instant, as yyyy-MM-dd; decides whether a habit is done today. */
+    private val localDate: (Long) -> String = ::localIsoDate
 ) {
 
     /** Returns how many changes were written locally. */
@@ -108,7 +110,10 @@ class SyncChangeApplier(
                         cuePlace = p.str("cuePlace", old?.cuePlace),
                         streakCurrent = p.int("streakCurrent", old?.streakCurrent ?: 0),
                         streakBest = p.int("streakBest", old?.streakBest ?: 0),
-                        doneToday = old?.doneToday ?: false,
+                        // The server sends the last day the habit was done; "today" is the device's day.
+                        doneToday = if (p.containsKey("lastDoneDate")) {
+                            p.str("lastDoneDate", null) == localDate(now)
+                        } else old?.doneToday ?: false,
                         updatedAt = now,
                         deletedAt = null
                     )

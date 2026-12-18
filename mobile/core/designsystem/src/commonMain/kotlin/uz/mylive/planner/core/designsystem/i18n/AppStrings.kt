@@ -174,6 +174,9 @@ data class AppStrings(
     /** Another account's data could not be removed from this device, so the app stays closed. */
     val localDataWipeFailed: String,
     val signOut: String,
+    /** Per rejected change: put it back in the queue / drop it and keep the server copy (AUD-004). */
+    val syncRetryChange: String,
+    val syncDiscardChange: String,
 )
 
 enum class AppLanguage(val tag: String, val nativeName: String) {

@@ -37,7 +37,9 @@ import uz.mylive.planner.core.network.PlannerApiClient
 import uz.mylive.planner.core.network.TokenStore
 import uz.mylive.planner.feature.auth.GoogleIdTokenProvider
 import uz.mylive.planner.core.sync.SyncChangeApplier
+import uz.mylive.planner.core.sync.ConnectivityMonitor
 import uz.mylive.planner.core.sync.SyncEngine
+import uz.mylive.planner.core.sync.SyncScheduler
 import uz.mylive.planner.feature.aicoach.AiCoachScreen
 import uz.mylive.planner.feature.aicoach.AiCoachStore
 import uz.mylive.planner.feature.auth.AuthStore
@@ -99,7 +101,8 @@ fun initPlannerKoin(
     tokenStore: TokenStore = InMemoryTokenStore(),
     google: GoogleIdTokenProvider? = null,
     prefs: PreferenceStore = InMemoryPreferenceStore(),
-    push: PushTokenProvider = PushTokenProvider { null }
+    push: PushTokenProvider = PushTokenProvider { null },
+    connectivity: ConnectivityMonitor = ConnectivityMonitor.AlwaysOnline
 ): KoinApplication {
     return startKoin {
         modules(
@@ -114,6 +117,7 @@ fun initPlannerKoin(
                         SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao())
                     )
                 }
+                single { SyncScheduler(get(), connectivity) }
                 single { AuthStore(get(), google) }
                 single { TodayStore(get(), get()) }
                 single { PlannerStore(get()) }
@@ -167,7 +171,8 @@ fun LivePlannerRootApp(
             )
         } ?: true
         localData = if (ready) LocalDataState.READY else LocalDataState.WIPE_FAILED
-        if (ready) runCatching { koin.koin.get<SyncEngine>().synchronize() }
+        // Syncs now, on reconnect, after local changes and with backoff after failures (AUD-007).
+        if (ready) koin.koin.get<SyncScheduler>().run()
     }
 
     LaunchedEffect(onboarded) {

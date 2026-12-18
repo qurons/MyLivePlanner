@@ -56,7 +56,7 @@ class SyncEngineTest {
 class SyncEngineRejectionTest {
 
     @Test
-    fun rejectedChangesLeaveTheOutboxAndAreReported() = runTest {
+    fun rejectedChangesLeaveTheQueueButStayOnTheDevice() = runTest {
         val db = createInMemoryPlannerDatabase()
         val mockEngine = MockEngine { request ->
             val path = request.url.encodedPath
@@ -84,7 +84,13 @@ class SyncEngineRejectionTest {
 
         assertTrue(engine.synchronize().isSuccess)
         assertEquals(0, engine.observePendingCount().first())
-        assertEquals(listOf(SyncRejection("transaction", "tx-1", "IMMUTABLE_ENTRY")), engine.lastRejected.value)
+        assertEquals(listOf(SyncRejection("transaction", "tx-1", "IMMUTABLE_ENTRY", "chg-bad")), engine.rejections.first())
+        // Persisted: a fresh engine over the same database still reports it.
+        val again = SyncEngine(
+            db.outboxDao(), db.syncStateDao(), api, "dev-1",
+            SyncChangeApplier(db.goalDao(), db.taskDao(), db.habitDao(), db.financeDao(), db.outboxDao())
+        )
+        assertEquals("IMMUTABLE_ENTRY", again.observeDiagnostics().first().rejections.single().reason)
         db.close()
     }
 

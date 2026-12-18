@@ -127,14 +127,15 @@ val UzStrings = AppStrings(
     syncStateOffline = "Internet yoʻq. Ulanish tiklanganda avtomatik qayta urinamiz.",
     syncStateSignIn = "Sessiya tugadi. Qayta kiring.",
     syncStateServer = "Serverda muammo. Birozdan keyin qayta urinib koʻring.",
-    syncStateRejected = { "$it ta oʻzgarish qabul qilinmadi. Serverdagi nusxa tiklandi." },
+    syncStateRejected = { "$it ta oʻzgarish qabul qilinmadi. Qayta yuboring yoki bekor qiling." },
     syncLastSynced = { "Oxirgi sinxronlash: $it" }, syncNeverSynced = "Hali sinxronlanmagan",
     syncFailedAttempts = { "Muvaffaqiyatsiz urinishlar: $it" },
     syncRejectedItem = { entity, reason -> "$entity: $reason" },
     syncReasonLabel = ::uzSyncReason, syncEntityLabel = ::uzSyncEntity,
-    syncRetryNow = "Hozir qayta urinish", syncDismiss = "Tushunarli", syncClose = "Yopish",
+    syncRetryNow = "Hozir qayta urinish", syncDismiss = "Hammasini bekor qilish", syncClose = "Yopish",
     localDataWipeFailed = "Bu qurilmadagi oldingi akkaunt maʼlumotlarini oʻchirib boʻlmadi. Maʼlumotlar aralashib ketmasligi uchun ilova hozircha yopiq.",
     signOut = "Akkauntdan chiqish",
+    syncRetryChange = "Qayta yuborish", syncDiscardChange = "Bekor qilish",
 )
 
 val RuStrings = AppStrings(
@@ -212,15 +213,16 @@ val RuStrings = AppStrings(
     syncStateSignIn = "Сессия истекла. Войдите снова.",
     syncStateServer = "Проблема на сервере. Попробуйте позже.",
     syncStateRejected = {
-        "$it ${ruPlural(it, "изменение не принято", "изменения не приняты", "изменений не принято")}. Восстановлена версия с сервера."
+        "$it ${ruPlural(it, "изменение не принято", "изменения не приняты", "изменений не принято")}. Отправьте снова или отмените."
     },
     syncLastSynced = { "Последняя синхронизация: $it" }, syncNeverSynced = "Ещё не синхронизировано",
     syncFailedAttempts = { "Неудачных попыток: $it" },
     syncRejectedItem = { entity, reason -> "$entity: $reason" },
     syncReasonLabel = ::ruSyncReason, syncEntityLabel = ::ruSyncEntity,
-    syncRetryNow = "Повторить сейчас", syncDismiss = "Понятно", syncClose = "Закрыть",
+    syncRetryNow = "Повторить сейчас", syncDismiss = "Отменить все", syncClose = "Закрыть",
     localDataWipeFailed = "Не удалось удалить данные прежнего аккаунта на этом устройстве. Чтобы данные не смешались, приложение пока закрыто.",
     signOut = "Выйти из аккаунта",
+    syncRetryChange = "Отправить снова", syncDiscardChange = "Отменить",
 )
 
 val EnStrings = AppStrings(
@@ -298,13 +300,14 @@ val EnStrings = AppStrings(
     syncStateSignIn = "Your session expired. Please sign in again.",
     syncStateServer = "The server has a problem. Please try again later.",
     syncStateRejected = {
-        "${if (it == 1) "1 change was" else "$it changes were"} not accepted. The server copy was restored."
+        "${if (it == 1) "1 change was" else "$it changes were"} not accepted. Send again or discard."
     },
     syncLastSynced = { "Last synced: $it" }, syncNeverSynced = "Not synced yet",
     syncFailedAttempts = { "Failed attempts: $it" },
     syncRejectedItem = { entity, reason -> "$entity: $reason" },
     syncReasonLabel = ::enSyncReason, syncEntityLabel = ::enSyncEntity,
-    syncRetryNow = "Retry now", syncDismiss = "Got it", syncClose = "Close",
+    syncRetryNow = "Retry now", syncDismiss = "Discard all", syncClose = "Close",
     localDataWipeFailed = "We couldn't remove the previous account's data from this device. To keep accounts apart, the app stays closed for now.",
     signOut = "Sign out",
+    syncRetryChange = "Send again", syncDiscardChange = "Discard",
 )

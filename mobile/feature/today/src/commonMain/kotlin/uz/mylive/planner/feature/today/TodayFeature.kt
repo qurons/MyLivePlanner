@@ -29,6 +29,7 @@ import uz.mylive.planner.core.designsystem.*
 import uz.mylive.planner.core.sync.SyncEngine
 import uz.mylive.planner.core.sync.SyncDiagnostics
 import uz.mylive.planner.core.sync.SyncStatus
+import uz.mylive.planner.core.sync.enqueueHabitCheckin
 import uz.mylive.planner.feature.habits.HabitWizardCard
 
 data class TodayUiState(
@@ -57,11 +58,13 @@ sealed interface TodayIntent {
     data class QuickAddTask(val title: String) : TodayIntent
     data object TriggerSync : TodayIntent
     data object DismissSyncRejections : TodayIntent
+    data class RetryRejectedChange(val changeId: String) : TodayIntent
+    data class DiscardRejectedChange(val changeId: String) : TodayIntent
 }
 
 class TodayStore(
     val db: PlannerDatabase,
-    private val syncEngine: SyncEngine
+    val syncEngine: SyncEngine
 ) : MviStore<TodayUiState, TodayIntent, Unit>(TodayUiState()) {
 
     init {
@@ -107,6 +110,8 @@ class TodayStore(
                             updatedAt = now
                         )
                     )
+                    // The server keeps the daily log and the streaks; other devices get them on pull.
+                    syncEngine.enqueueHabitCheckin(intent.habit.id, done, now)
                 }
                 is TodayIntent.QuickAddTask -> {
                     if (intent.title.isBlank()) return@launch
@@ -121,6 +126,8 @@ class TodayStore(
                 }
                 TodayIntent.TriggerSync -> syncEngine.synchronize()
                 TodayIntent.DismissSyncRejections -> syncEngine.dismissRejections()
+                is TodayIntent.RetryRejectedChange -> syncEngine.retryRejected(intent.changeId)
+                is TodayIntent.DiscardRejectedChange -> syncEngine.discardRejected(intent.changeId)
             }
         }
     }
@@ -321,14 +328,16 @@ fun TodayScreen(store: TodayStore) {
             diagnostics = state.syncDiagnostics,
             onRetry = { store.onIntent(TodayIntent.TriggerSync) },
             onDismissRejections = { store.onIntent(TodayIntent.DismissSyncRejections) },
-            onClose = { showSyncDiagnostics = false }
+            onClose = { showSyncDiagnostics = false },
+            onRetryChange = { store.onIntent(TodayIntent.RetryRejectedChange(it)) },
+            onDiscardChange = { store.onIntent(TodayIntent.DiscardRejectedChange(it)) }
         )
     }
 
     if (showHabitWizard) {
         AlertDialog(
             onDismissRequest = { showHabitWizard = false },
-            text = { HabitWizardCard(db = store.db, onCreated = { showHabitWizard = false }) },
+            text = { HabitWizardCard(db = store.db, syncEngine = store.syncEngine, onCreated = { showHabitWizard = false }) },
             confirmButton = {
                 TextButton(onClick = { showHabitWizard = false }) { Text(LocalStrings.current.close) }
             }

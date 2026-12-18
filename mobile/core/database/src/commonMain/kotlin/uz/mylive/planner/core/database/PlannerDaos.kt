@@ -85,10 +85,11 @@ interface FinanceDao {
 
 @Dao
 interface OutboxDao {
-    @Query("SELECT * FROM outbox ORDER BY createdAt ASC, rowid ASC LIMIT :limit")
+    /** Changes waiting to be pushed, oldest first. Rejected changes wait for the user instead. */
+    @Query("SELECT * FROM outbox WHERE state = 'PENDING' ORDER BY createdAt ASC, rowid ASC LIMIT :limit")
     suspend fun pending(limit: Int = 500): List<OutboxEntity>
 
-    @Query("SELECT COUNT(*) FROM outbox")
+    @Query("SELECT COUNT(*) FROM outbox WHERE state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -97,9 +98,30 @@ interface OutboxDao {
     @Query("DELETE FROM outbox WHERE changeId IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
 
-    /** Entity ids with local changes not yet accepted by the server. */
-    @Query("SELECT DISTINCT entityId FROM outbox")
+    /** Entity ids with local changes not yet accepted by the server. Rejected changes do not hold back the server copy. */
+    @Query("SELECT DISTINCT entityId FROM outbox WHERE state = 'PENDING'")
     suspend fun pendingEntityIds(): List<String>
+
+    /** Keeps a change the server refused, with its reason, until the user retries or discards it. */
+    @Query("UPDATE outbox SET state = 'REJECTED', rejectReason = :reason WHERE changeId = :changeId")
+    suspend fun markRejected(changeId: String, reason: String)
+
+    @Query("SELECT * FROM outbox WHERE state = 'REJECTED' ORDER BY createdAt ASC, rowid ASC")
+    fun observeRejected(): Flow<List<OutboxEntity>>
+
+    /** Puts rejected changes back in the queue; returns how many were moved. */
+    @Query("UPDATE outbox SET state = 'PENDING', rejectReason = NULL WHERE state = 'REJECTED' AND changeId IN (:ids)")
+    suspend fun requeueRejected(ids: List<String>): Int
+
+    @Query("DELETE FROM outbox WHERE state = 'REJECTED' AND changeId IN (:ids)")
+    suspend fun deleteRejected(ids: List<String>)
+
+    @Query("DELETE FROM outbox WHERE state = 'REJECTED'")
+    suspend fun deleteAllRejected()
+
+    /** A newer local change to the same record replaces any rejected one. */
+    @Query("DELETE FROM outbox WHERE state = 'REJECTED' AND entity = :entity AND entityId = :entityId")
+    suspend fun deleteRejectedFor(entity: String, entityId: String)
 }
 
 @Dao

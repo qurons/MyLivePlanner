@@ -12,9 +12,11 @@ import uz.mylive.planner.core.common.UuidV7
 import uz.mylive.planner.core.database.HabitEntity
 import uz.mylive.planner.core.database.PlannerDatabase
 import uz.mylive.planner.core.designsystem.*
+import uz.mylive.planner.core.sync.SyncEngine
+import uz.mylive.planner.core.sync.enqueueHabitCreated
 
 @Composable
-fun HabitWizardCard(db: PlannerDatabase, onCreated: () -> Unit = {}) {
+fun HabitWizardCard(db: PlannerDatabase, syncEngine: SyncEngine?, onCreated: () -> Unit = {}) {
     var title by remember { mutableStateOf("") }
     var identity by remember { mutableStateOf("") }
     var minimal by remember { mutableStateOf("") }
@@ -35,15 +37,15 @@ fun HabitWizardCard(db: PlannerDatabase, onCreated: () -> Unit = {}) {
                 if (title.isNotBlank()) {
                     scope.launch {
                         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-                        db.habitDao().upsert(
-                            HabitEntity(
-                                id = UuidV7.generate(now),
-                                title = title.trim(),
-                                identityStatement = identity.ifBlank { null },
-                                minimalVersion = minimal.ifBlank { null },
-                                updatedAt = now
-                            )
+                        val habit = HabitEntity(
+                            id = UuidV7.generate(now),
+                            title = title.trim(),
+                            identityStatement = identity.ifBlank { null },
+                            minimalVersion = minimal.ifBlank { null },
+                            updatedAt = now
                         )
+                        db.habitDao().upsert(habit)
+                        syncEngine?.enqueueHabitCreated(habit, now)
                         title = ""; identity = ""; minimal = ""
                         onCreated()
                     }

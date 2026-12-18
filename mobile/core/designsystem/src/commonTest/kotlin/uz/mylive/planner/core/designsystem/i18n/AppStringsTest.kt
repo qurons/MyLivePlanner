@@ -66,6 +66,6 @@ class AppStringsTest {
         assertEquals("1 change waiting to send", EnStrings.syncStateWaiting(1))
         assertEquals("2 changes waiting to send", EnStrings.syncStateWaiting(2))
         assertEquals("5 изменений ждут отправки", RuStrings.syncStateWaiting(5))
-        assertEquals("1 изменение не принято. Восстановлена версия с сервера.", RuStrings.syncStateRejected(1))
+        assertEquals("1 изменение не принято. Отправьте снова или отмените.", RuStrings.syncStateRejected(1))
     }
 }

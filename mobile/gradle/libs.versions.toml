@@ -14,6 +14,7 @@ datetime = "0.7.1"
 androidx-activity = "1.12.0"
 androidx-lifecycle = "2.10.0"
 androidx-credentials = "1.6.0"
+androidx-work = "2.12.0"
 googleid = "1.2.1"
 firebase-bom = "35.1.0"
 
@@ -39,6 +40,7 @@ sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sql
 sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher-android" }
 
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
+androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "androidx-work" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "androidx-credentials" }
 androidx-credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "androidx-credentials" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }

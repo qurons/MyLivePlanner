@@ -68,7 +68,9 @@ fun SyncDiagnosticsDialog(
     diagnostics: SyncDiagnostics,
     onRetry: () -> Unit,
     onDismissRejections: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onRetryChange: (String) -> Unit = {},
+    onDiscardChange: (String) -> Unit = {}
 ) {
     val strings = LocalStrings.current
     val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -96,6 +98,12 @@ fun SyncDiagnosticsDialog(
                         strings.syncRejectedItem(strings.syncEntityLabel(rejection.entity), strings.syncReasonLabel(rejection.reason)),
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (rejection.changeId.isNotEmpty()) {
+                        Row {
+                            TextButton(onClick = { onRetryChange(rejection.changeId) }) { Text(strings.syncRetryChange) }
+                            TextButton(onClick = { onDiscardChange(rejection.changeId) }) { Text(strings.syncDiscardChange) }
+                        }
+                    }
                 }
             }
         },

@@ -12,6 +12,7 @@ import uz.mylive.planner.shared.sync.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
 
 /**
@@ -231,6 +232,11 @@ class PlanningSyncHandler implements SyncEntityHandler {
         }
         // Streaks are server-computed from habit logs and ignored here.
         planning.saveHabit(h);
+        if (d.has("checkinDate")) {
+            LocalDate date = require(d.date("checkinDate"), "checkinDate");
+            Boolean done = d.bool("checkinDone");
+            planning.checkinHabit(userId, h.getId(), date, done == null || done);
+        }
         return SyncApplyResult.applied(overwritten);
     }
 
