@@ -99,8 +99,25 @@ services:
       - --storage.tsdb.retention.size=2GB
     volumes:
       - ./monitoring/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
       - promdata:/prometheus
     mem_limit: 384m
+    networks: [internal]
+
+  # Sends Prometheus alerts to Telegram. Internal only; token and chat id come from .env.
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    container_name: mylive-alertmanager
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml.tmpl:/etc/alertmanager/alertmanager.yml.tmpl:ro
+      - ./monitoring/alertmanager/entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
+      - alertmanagerdata:/alertmanager
+    mem_limit: 96m
     networks: [internal]
 
   grafana:
@@ -131,6 +148,7 @@ volumes:
   pgdata:
   redisdata:
   promdata:
+  alertmanagerdata:
   grafanadata:
 
 networks:

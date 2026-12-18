@@ -1,0 +1,26 @@
+# Template. The container's entrypoint fills TELEGRAM_CHAT_ID and writes the bot token
+# to a file inside the container; neither value is stored in git.
+route:
+  receiver: telegram
+  group_by: ['alertname']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+inhibit_rules:
+  # While the backend is down, its other alerts are noise.
+  - source_matchers: ['alertname="BackendDown"']
+    target_matchers: ['alertname=~"HighErrorRate|SlowResponses|PushFailures"']
+
+receivers:
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /tmp/telegram_bot_token
+        chat_id: __TELEGRAM_CHAT_ID__
+        parse_mode: HTML
+        send_resolved: true
+        message: |-
+          {{ if eq .Status "firing" }}🔴{{ else }}✅{{ end }} <b>{{ .CommonLabels.alertname }}</b> ({{ .CommonLabels.severity }}){{ if eq .Status "resolved" }} — hal bo'ldi{{ end }}
+          {{ range .Alerts }}• {{ .Annotations.summary }}
+          {{ .Annotations.description }}
+          {{ end }}<a href="https://planner.mosin.uz/grafana/">Grafana</a>

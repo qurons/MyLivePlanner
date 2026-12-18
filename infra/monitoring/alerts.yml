@@ -1,0 +1,93 @@
+# Prometheus alert rules for production. Alertmanager sends them to Telegram.
+# Thresholds are starting points; tune them here and redeploy only prometheus.
+groups:
+  - name: mylive-backend
+    rules:
+      - alert: BackendDown
+        expr: up{job="mylive-backend"} == 0 or absent(up{job="mylive-backend"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend ishlamayapti"
+          description: "Prometheus mylive-backend'ga 2 daqiqadan beri ulana olmayapti."
+
+      - alert: HighErrorRate
+        # Share of 5xx answers over 5 minutes, only when there is some traffic.
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{job="mylive-backend", status=~"5.."}[5m]))
+            /
+            sum(rate(http_server_requests_seconds_count{job="mylive-backend"}[5m]))
+          ) > 0.05
+          and sum(rate(http_server_requests_seconds_count{job="mylive-backend"}[5m])) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Xatolar ko'p: 5xx ulushi {{ $value | humanizePercentage }}"
+          description: "So'nggi 5 daqiqada javoblarning 5% dan ko'pi 5xx."
+
+      - alert: SlowResponses
+        # Mean latency per endpoint (the backend exports no histogram buckets yet).
+        expr: |
+          (
+            sum by (method, uri) (rate(http_server_requests_seconds_sum{job="mylive-backend", uri!~"/actuator.*"}[10m]))
+            /
+            sum by (method, uri) (rate(http_server_requests_seconds_count{job="mylive-backend", uri!~"/actuator.*"}[10m]))
+          ) > 2
+          and sum by (method, uri) (rate(http_server_requests_seconds_count{job="mylive-backend", uri!~"/actuator.*"}[10m])) > 0.005
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sekin javob: {{ $labels.method }} {{ $labels.uri }}"
+          description: "O'rtacha javob vaqti {{ $value | humanizeDuration }} (chegara 2s)."
+
+  - name: mylive-push
+    rules:
+      - alert: PushFailures
+        expr: |
+          sum(increase(mlp_push_jobs_total{status="FAILED"}[30m])) >= 5
+          and
+          (
+            sum(increase(mlp_push_jobs_total{status="FAILED"}[30m]))
+            /
+            sum(increase(mlp_push_jobs_total{status=~"SENT|FAILED"}[30m]))
+          ) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Push xabarnomalar yetkazilmayapti"
+          description: "So'nggi 30 daqiqada {{ $value | humanize }} push jo'natilmadi (20% dan ko'p). FCM sozlamalarini tekshiring."
+
+  - name: mylive-ai
+    rules:
+      - alert: AiCostSpikeHourly
+        # Monthly budget is 2000 USD, about 2.8 USD an hour on average.
+        expr: sum(increase(mlp_ai_cost_usd_total[1h])) > 15
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI xarajati keskin oshdi: soatiga ${{ $value | printf \"%.2f\" }}"
+          description: "So'nggi 1 soatda AI uchun 15 USD dan ko'p sarflandi (o'rtacha ~2.8 USD/soat)."
+
+      - alert: AiCostHighDaily
+        expr: sum(increase(mlp_ai_cost_usd_total[24h])) > 100
+        labels:
+          severity: critical
+        annotations:
+          summary: "AI kunlik xarajati ${{ $value | printf \"%.2f\" }}"
+          description: "So'nggi 24 soatda AI uchun 100 USD dan ko'p sarflandi (oylik byudjet 2000 USD)."
+
+  - name: mylive-monitoring
+    rules:
+      - alert: AlertmanagerDown
+        expr: up{job="alertmanager"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alertmanager ishlamayapti"
+          description: "Ogohlantirishlar Telegramga yetib bormasligi mumkin."

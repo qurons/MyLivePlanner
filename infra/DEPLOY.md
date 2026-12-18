@@ -31,6 +31,16 @@ curl -sS -o /dev/null -w "%{http_code}\n" https://planner.mosin.uz/
 
 Names only here; values live on the VPS.
 
+## Alerts (Telegram)
+
+Prometheus evaluates `infra/monitoring/alerts.yml` and sends firing alerts to `mylive-alertmanager`, which posts them to Telegram. Rules: `BackendDown` (scrape fails 2 min), `HighErrorRate` (over 5% 5xx for 5 min), `SlowResponses` (endpoint mean latency over 2 s for 10 min; the backend has no histogram buckets yet), `PushFailures` (5+ failed pushes and over 20% of sends in 30 min), `AiCostSpikeHourly` (over 15 USD in 1 h), `AiCostHighDaily` (over 100 USD in 24 h), `AlertmanagerDown`. Alerts repeat every 4 h while firing and send a message when resolved.
+
+`.env` needs `TELEGRAM_BOT_TOKEN` (from @BotFather; secret) and `TELEGRAM_CHAT_ID` (a number; negative for groups). The container builds its config from `monitoring/alertmanager/alertmanager.yml.tmpl` at start, so neither value is in git; without them it exits. After changing rules or these values, recreate only the monitoring containers:
+
+```bash
+ssh mlp-vps 'cd /opt/mylive/app/infra && sudo docker compose -f docker-compose.prod.yml --env-file /opt/mylive/.env up -d --force-recreate --no-deps prometheus alertmanager'
+```
+
 ## Caddy note
 
 The microide Caddy container bind-mounts a single file, and the host file has since been replaced, so the container still sees an older copy. Its live config was therefore reloaded from `/tmp/Caddyfile.live` inside the container: the running config plus only the `planner.mosin.uz` block. The host file also contains the same block, so it stays in place when microide restarts Caddy. Do not reload Caddy from the host file without the microide owner's OK: it carries an unapplied microide change.
