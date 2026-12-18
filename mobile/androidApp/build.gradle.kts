@@ -29,16 +29,21 @@ android {
         }
     }
 
-    // Release signing comes only from the developer's ~/.gradle/gradle.properties; the keystore and its
-    // passwords never enter the repository. Without them the release build is left unsigned.
-    val releaseStoreFile = project.findProperty("mlp.release.storeFile") as String?
+    // Release signing: Gradle properties (~/.gradle/gradle.properties: mlp.release.*) or environment
+    // variables (MLP_RELEASE_STORE_FILE, MLP_RELEASE_STORE_PASSWORD, MLP_RELEASE_KEY_ALIAS,
+    // MLP_RELEASE_KEY_PASSWORD) for CI. The keystore (e.g. ~/.mylive/mlp-release.jks) and its passwords
+    // never enter the repository. Without them the release build is left unsigned.
+    fun releaseSecret(property: String, env: String): String? =
+        (project.findProperty(property) as String?)?.takeIf { it.isNotBlank() }
+            ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+    val releaseStoreFile = releaseSecret("mlp.release.storeFile", "MLP_RELEASE_STORE_FILE")
     signingConfigs {
         if (releaseStoreFile != null) {
             create("release") {
-                storeFile = file(releaseStoreFile)
-                storePassword = project.findProperty("mlp.release.storePassword") as String?
-                keyAlias = project.findProperty("mlp.release.keyAlias") as String?
-                keyPassword = project.findProperty("mlp.release.keyPassword") as String?
+                storeFile = file(releaseStoreFile.replaceFirst(Regex("^~"), System.getProperty("user.home")))
+                storePassword = releaseSecret("mlp.release.storePassword", "MLP_RELEASE_STORE_PASSWORD")
+                keyAlias = releaseSecret("mlp.release.keyAlias", "MLP_RELEASE_KEY_ALIAS")
+                keyPassword = releaseSecret("mlp.release.keyPassword", "MLP_RELEASE_KEY_PASSWORD")
             }
         }
     }
@@ -51,6 +56,10 @@ android {
         }
         release {
             buildConfigField("String", "API_BASE_URL", "\"https://planner.mosin.uz/api/v1\"")
+            // R8: shrink, obfuscate and optimize code, and drop unused resources.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (releaseStoreFile != null) signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -58,6 +67,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    lint {
+        // False positive: Gradle resolves androidx.fragment to 1.8.9 (play-services pulls older versions
+        // transitively), and MainActivity is a ComponentActivity, not a FragmentActivity.
+        disable += "InvalidFragmentVersionForActivityResult"
     }
 
     compileOptions {
