@@ -24,7 +24,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Build, tests and Modulith/ArchUnit checks
         working-directory: backend
         run: ./gradlew build --no-daemon
@@ -48,7 +48,7 @@ jobs:
           java-version: '25'
       # ubuntu-latest ships the Android SDK with licenses accepted (ANDROID_HOME); setup-android
       # failed on its preinstalled sdkmanager, so it is not used.
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: KMP tests and Android debug APK
         working-directory: mobile
         run: ./gradlew jvmTest :androidApp:assembleDebug --no-daemon

@@ -97,7 +97,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/dependency-submission@v4
+      - uses: gradle/actions/dependency-submission@v6
         with:
           build-root-directory: ${{ matrix.project }}
           dependency-graph-continue-on-failure: false
