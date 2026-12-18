@@ -121,4 +121,20 @@ class PlannerApiClientAuthTest {
         val ex = assertFailsWith<ApiException> { PlannerApiClient("http://x/api/v1", engine, store).aiChat("hi") }
         assertEquals(429, ex.status)
     }
+
+    @Test
+    fun aiUsageReadsServerQuotas() = runTest {
+        val engine = MockEngine {
+            respond(
+                """{"plan":"FREE","chatUsedToday":3,"chatLimitDaily":20,"freeLaunch":true,"paymentsEnabled":false,
+                   "quotas":[{"quota":"CHAT","used":3,"limit":20,"window":"DAY","resetAt":"2026-12-19T00:00+05:00"}]}""",
+                HttpStatusCode.OK, json
+            )
+        }
+        val store = InMemoryTokenStore().apply { save(StoredTokens("a", "r")) }
+        val usage = PlannerApiClient("http://x/api/v1", engine, store).aiUsage()
+        assertFalse(usage.paymentsEnabled)
+        assertEquals(20, usage.quota("CHAT")?.limit)
+        assertEquals(3L, usage.quota("CHAT")?.used)
+    }
 }

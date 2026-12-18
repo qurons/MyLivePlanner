@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public interface AiUsageRepository extends JpaRepository<AiUsage, UUID> {
     long countByUserIdAndFeatureAndCreatedAtAfter(UUID userId, String feature, Instant after);
+    long countByUserIdAndFeatureInAndCreatedAtAfter(UUID userId, java.util.Collection<String> features, Instant after);
     List<AiUsage> findAllByCreatedAtAfter(Instant after);
 
     long countByCreatedAtAfter(Instant after);

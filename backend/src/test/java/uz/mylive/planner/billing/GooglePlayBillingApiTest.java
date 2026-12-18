@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @ActiveProfiles("test")
-@TestPropertySource(properties = "app.billing.google-play.notification-token=test-push-token")
+@TestPropertySource(properties = {"app.billing.google-play.notification-token=test-push-token", "app.billing.free-launch=false"})
 class GooglePlayBillingApiTest {
 
     @Autowired private WebApplicationContext wac;

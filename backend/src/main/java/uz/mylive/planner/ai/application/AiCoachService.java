@@ -4,6 +4,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uz.mylive.planner.ai.api.AiApi;
+import uz.mylive.planner.billing.api.EntitlementApi;
+import uz.mylive.planner.billing.api.EntitlementApi.AiQuota;
 import uz.mylive.planner.ai.domain.*;
 import uz.mylive.planner.ai.infrastructure.*;
 import uz.mylive.planner.finance.api.FinanceApi;
@@ -42,6 +44,7 @@ public class AiCoachService implements AiApi {
     private final tools.jackson.databind.ObjectMapper json;
 
     private final io.micrometer.core.instrument.MeterRegistry meters;
+    private final EntitlementApi entitlementApi;
 
     public AiCoachService(
             AiConversationRepository conversationRepo,
@@ -57,9 +60,11 @@ public class AiCoachService implements AiApi {
             SpringAiLlmClient springAi,
             ObjectProvider<LlmClient> llmOverride,
             tools.jackson.databind.ObjectMapper json,
-            io.micrometer.core.instrument.MeterRegistry meters
+            io.micrometer.core.instrument.MeterRegistry meters,
+            EntitlementApi entitlementApi
     ) {
         this.meters = meters;
+        this.entitlementApi = entitlementApi;
         this.conversationRepo = conversationRepo;
         this.messageRepo = messageRepo;
         this.suggestionRepo = suggestionRepo;
@@ -77,16 +82,24 @@ public class AiCoachService implements AiApi {
 
     public record ChatResponse(UUID conversationId, UUID messageId, String reply) {}
 
+    /** One AI quota as the app shows it: limit -1 means unlimited, resetAt is in the user's time zone. */
+    public record QuotaUsage(String quota, long used, int limit, String window, String resetAt) {}
+
+    /**
+     * The caller's AI quotas. The first six fields are kept for older clients; {@code quotas} is the full list.
+     */
     public record UsageQuota(
             String plan,
             long chatUsedToday, int chatLimitDaily,
             long decomposeUsedMonth, int decomposeLimitMonthly,
-            long parseUsedToday, int parseLimitDaily
+            long parseUsedToday, int parseLimitDaily,
+            boolean freeLaunch, boolean paymentsEnabled,
+            List<QuotaUsage> quotas
     ) {}
 
     @Transactional
     public ChatResponse chat(UUID userId, boolean isPremium, UUID conversationId, String message) {
-        enforceQuota(userId, isPremium, "COACH_CHAT");
+        enforceQuota(userId, isPremium, AiQuota.CHAT);
         ProfileApi.ProfileSummary profile = profileApi.getSummary(userId);
         List<PlanningApi.GoalSummary> goals = planningApi.listActiveGoals(userId);
 
@@ -126,7 +139,7 @@ public class AiCoachService implements AiApi {
 
     @Transactional
     public AiSuggestion decomposeGoal(UUID userId, boolean isPremium, String goalStatement, int targetYear) {
-        enforceQuota(userId, isPremium, "GOAL_DECOMPOSE");
+        enforceQuota(userId, isPremium, AiQuota.GOAL_DECOMPOSE);
         ProfileApi.ProfileSummary profile = profileApi.getSummary(userId);
         PiiMasker.MaskedText masked = PiiMasker.mask(goalStatement);
         PromptChoice prompt = prompt("goal.decompose", profile.locale(), """
@@ -159,7 +172,7 @@ public class AiCoachService implements AiApi {
 
     @Transactional
     public AiSuggestion parseNaturalText(UUID userId, boolean isPremium, String rawText) {
-        enforceQuota(userId, isPremium, "NL_PARSE");
+        enforceQuota(userId, isPremium, AiQuota.NL_PARSE);
         ProfileApi.ProfileSummary profile = profileApi.getSummary(userId);
         PiiMasker.MaskedText masked = PiiMasker.mask(rawText);
         PromptChoice prompt = prompt("nl.parse", profile.locale(), """
@@ -230,7 +243,7 @@ public class AiCoachService implements AiApi {
 
     @Transactional
     public AiSuggestion generateWeeklyPlan(UUID userId, boolean isPremium) {
-        enforceQuota(userId, isPremium, "WEEK_PLAN");
+        enforceQuota(userId, isPremium, AiQuota.WEEK_PLAN);
         ProfileApi.ProfileSummary profile = profileApi.getSummary(userId);
         List<PlanningApi.GoalSummary> goals = planningApi.listActiveGoals(userId);
         LocalDate today = LocalDate.now(userZone(userId));
@@ -350,18 +363,27 @@ public class AiCoachService implements AiApi {
     }
 
     public UsageQuota getUsageQuota(UUID userId, boolean isPremium) {
-        ZoneId tz = userZone(userId);
-        Instant todayStart = LocalDate.now(tz).atStartOfDay(tz).toInstant();
-        Instant monthStart = LocalDate.now(tz).withDayOfMonth(1).atStartOfDay(tz).toInstant();
-        return new UsageQuota(
-                isPremium ? "PREMIUM" : "FREE",
-                usageRepo.countByUserIdAndFeatureAndCreatedAtAfter(userId, "COACH_CHAT", todayStart),
-                isPremium ? 200 : 10,
-                usageRepo.countByUserIdAndFeatureAndCreatedAtAfter(userId, "GOAL_DECOMPOSE", monthStart),
-                isPremium ? 9999 : 3,
-                usageRepo.countByUserIdAndFeatureAndCreatedAtAfter(userId, "NL_PARSE", todayStart),
-                isPremium ? 300 : 30
-        );
+        ZonedDateTime now = ZonedDateTime.now(userZone(userId));
+        EntitlementApi.Entitlements ent = entitlementApi.forPlan(isPremium);
+        List<QuotaUsage> quotas = ent.quotas().stream()
+                .map(q -> new QuotaUsage(q.quota().name(), used(userId, q, now), q.limit(), q.window().name(),
+                        q.window().nextReset(now).toOffsetDateTime().toString()))
+                .toList();
+        QuotaUsage chat = find(quotas, AiQuota.CHAT);
+        QuotaUsage decompose = find(quotas, AiQuota.GOAL_DECOMPOSE);
+        QuotaUsage parse = find(quotas, AiQuota.NL_PARSE);
+        return new UsageQuota(ent.plan(),
+                chat.used(), chat.limit(), decompose.used(), decompose.limit(), parse.used(), parse.limit(),
+                ent.freeLaunch(), ent.paymentsEnabled(), quotas);
+    }
+
+    private static QuotaUsage find(List<QuotaUsage> quotas, AiQuota quota) {
+        return quotas.stream().filter(q -> q.quota().equals(quota.name())).findFirst().orElseThrow();
+    }
+
+    private long used(UUID userId, EntitlementApi.QuotaLimit q, ZonedDateTime now) {
+        return usageRepo.countByUserIdAndFeatureInAndCreatedAtAfter(
+                userId, q.quota().features(), q.window().start(now).toInstant());
     }
 
     @Override
@@ -405,36 +427,25 @@ public class AiCoachService implements AiApi {
         }
     }
 
-    private void enforceQuota(UUID userId, boolean isPremium, String feature) {
-        ZoneId tz = userZone(userId);
-        ZonedDateTime now = ZonedDateTime.now(tz);
-        Instant windowStart;
-        int limit;
-        switch (feature) {
-            case "GOAL_DECOMPOSE" -> {
-                windowStart = now.toLocalDate().withDayOfMonth(1).atStartOfDay(tz).toInstant();
-                limit = isPremium ? 9999 : 3;
-            }
-            case "WEEK_PLAN" -> {
-                windowStart = now.toLocalDate().minusDays(7).atStartOfDay(tz).toInstant();
-                limit = isPremium ? 9999 : 1;
-            }
-            case "NL_PARSE" -> {
-                windowStart = now.toLocalDate().atStartOfDay(tz).toInstant();
-                limit = isPremium ? 300 : 30;
-            }
-            default -> {
-                windowStart = now.toLocalDate().atStartOfDay(tz).toInstant();
-                limit = isPremium ? 200 : 10;
-            }
+    private void enforceQuota(UUID userId, boolean isPremium, AiQuota quota) {
+        EntitlementApi.QuotaLimit limit = entitlementApi.forPlan(isPremium).quota(quota);
+        if (limit == null || limit.unlimited()) {
+            return;
         }
-        long used = usageRepo.countByUserIdAndFeatureAndCreatedAtAfter(userId, feature, windowStart);
-        if (used >= limit) {
-            ZonedDateTime nextReset = now.toLocalDate().plusDays(1).atStartOfDay(tz);
+        ZonedDateTime now = ZonedDateTime.now(userZone(userId));
+        if (used(userId, limit, now) >= limit.limit()) {
+            ZonedDateTime nextReset = limit.window().nextReset(now);
+            String period = switch (limit.window()) {
+                case DAY -> "Bugungi";
+                case WEEK -> "Bu haftalik";
+                case MONTH -> "Bu oylik";
+            };
             throw new ApiException(
                     ErrorCode.AI_LIMIT_REACHED,
-                    "Bugungi " + limit + " ta AI soʻrov limiti ishlatildi.",
-                    Map.of("resetAt", nextReset.toOffsetDateTime().toString())
+                    period + " " + limit.limit() + " ta AI soʻrov limiti ishlatildi.",
+                    Map.of("resetAt", nextReset.toOffsetDateTime().toString(),
+                            "quota", quota.name(),
+                            "limit", limit.limit())
             );
         }
     }
@@ -477,7 +488,7 @@ public class AiCoachService implements AiApi {
 
     @Transactional
     public AiSuggestion generateVisionWizard(UUID userId, boolean isPremium, List<String> answers) {
-        enforceQuota(userId, isPremium, "COACH_CHAT");
+        enforceQuota(userId, isPremium, AiQuota.CHAT);
         ProfileApi.ProfileSummary profile = profileApi.getSummary(userId);
         int horizon = LocalDate.now().getYear() + 15;
         PiiMasker.MaskedText masked = PiiMasker.mask(String.join("\n", answers));
@@ -497,7 +508,8 @@ public class AiCoachService implements AiApi {
     }
 
     @Transactional
-    public Map<String, Object> smartCheckGoal(UUID userId, UUID goalId) {
+    public Map<String, Object> smartCheckGoal(UUID userId, boolean isPremium, UUID goalId) {
+        enforceQuota(userId, isPremium, AiQuota.CHAT);
         PlanningApi.GoalSummary goal = planningApi.listActiveGoals(userId).stream()
                 .filter(g -> g.id().equals(goalId))
                 .findFirst()
@@ -524,7 +536,7 @@ public class AiCoachService implements AiApi {
 
     @Transactional
     public AiSuggestion generateMission(UUID userId, boolean isPremium, String familyNote, String friendNote, String colleagueNote) {
-        enforceQuota(userId, isPremium, "COACH_CHAT");
+        enforceQuota(userId, isPremium, AiQuota.CHAT);
         ProfileApi.ProfileSummary profile = profileApi.getSummary(userId);
         PiiMasker.MaskedText masked = PiiMasker.mask("Family: " + Objects.toString(familyNote, "-")
                 + "\nFriends: " + Objects.toString(friendNote, "-") + "\nColleagues: " + Objects.toString(colleagueNote, "-"));
@@ -545,7 +557,7 @@ public class AiCoachService implements AiApi {
 
     @Transactional
     public AiSuggestion generateOdysseyPlans(UUID userId, boolean isPremium, String currentPath) {
-        enforceQuota(userId, isPremium, "COACH_CHAT");
+        enforceQuota(userId, isPremium, AiQuota.CHAT);
         ProfileApi.ProfileSummary profile = profileApi.getSummary(userId);
         PiiMasker.MaskedText masked = PiiMasker.mask(Objects.toString(currentPath, ""));
         PromptChoice prompt = prompt("odyssey.plans", profile.locale(), """
@@ -566,7 +578,7 @@ public class AiCoachService implements AiApi {
 
     @Transactional
     public AiSuggestion designHabit(UUID userId, boolean isPremium, String habitGoal, String time, String place) {
-        enforceQuota(userId, isPremium, "COACH_CHAT");
+        enforceQuota(userId, isPremium, AiQuota.CHAT);
         ProfileApi.ProfileSummary profile = profileApi.getSummary(userId);
         PiiMasker.MaskedText masked = PiiMasker.mask("Habit: " + habitGoal + "\nTime: " + Objects.toString(time, "-")
                 + "\nPlace: " + Objects.toString(place, "-"));
@@ -589,9 +601,7 @@ public class AiCoachService implements AiApi {
 
     @Transactional
     public AiSuggestion generatePeriodReview(UUID userId, boolean isPremium, String periodType) {
-        if (!isPremium) {
-            throw new ApiException(ErrorCode.PLAN_LIMIT_REACHED, "AI sharh faqat Premium tarifida mavjud");
-        }
+        enforceQuota(userId, isPremium, AiQuota.PERIOD_REVIEW);
         ProfileApi.ProfileSummary profile = profileApi.getSummary(userId);
         List<PlanningApi.GoalSummary> goals = planningApi.listActiveGoals(userId);
         List<PlanningApi.HabitSummary> habits = planningApi.listHabits(userId);

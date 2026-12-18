@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import uz.mylive.planner.billing.api.EntitlementApi;
 import uz.mylive.planner.billing.application.BillingService;
 import uz.mylive.planner.billing.domain.Plan;
 import uz.mylive.planner.billing.domain.Subscription;
@@ -18,9 +19,17 @@ import java.util.Map;
 public class BillingController {
 
     private final BillingService billingService;
+    private final EntitlementApi entitlements;
 
-    public BillingController(BillingService billingService) {
+    public BillingController(BillingService billingService, EntitlementApi entitlements) {
         this.billingService = billingService;
+        this.entitlements = entitlements;
+    }
+
+    /** What the caller's plan allows. The app shows these numbers and never hardcodes its own. */
+    @GetMapping("/entitlements")
+    public EntitlementApi.Entitlements entitlements(@AuthenticationPrincipal Jwt jwt) {
+        return entitlements.forPlan(CurrentUser.isPremium(jwt));
     }
 
     @GetMapping("/plans")

@@ -77,6 +77,8 @@ app:
     # Firebase service account JSON, base64 on one line. Empty: pushes wait in notification_jobs.
     fcm-service-account-json-base64: ${FCM_SERVICE_ACCOUNT_JSON_BASE64:}
   billing:
+    # Free launch: no purchases, no upsell, generous free limits. Set FREE_LAUNCH=false only when Premium ships.
+    free-launch: ${FREE_LAUNCH:true}
     google-play:
       package-name: ${GOOGLE_PLAY_PACKAGE_NAME:}
       service-account-json-base64: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64:}

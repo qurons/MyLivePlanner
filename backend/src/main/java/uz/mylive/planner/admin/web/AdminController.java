@@ -143,6 +143,12 @@ public class AdminController {
         return adminService.getDashboardMetrics();
     }
 
+    /** Aggregate product metrics for the free launch: counts and ratios only, no user content. */
+    @GetMapping("/dashboard/product")
+    public AdminService.ProductMetrics productMetrics() {
+        return adminService.getProductMetrics();
+    }
+
     @GetMapping("/users")
     public List<IdentityApi.UserMeta> users(
             @RequestParam(required = false) String q,

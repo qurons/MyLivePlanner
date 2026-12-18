@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: pgvector/pgvector:pg18
+    image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d  # PostgreSQL 18.7, the image prod runs
     container_name: mlp-postgres
     environment:
       POSTGRES_DB: live_planner
@@ -17,7 +17,7 @@ services:
       retries: 10
 
   redis:
-    image: valkey/valkey:8-alpine
+    image: valkey/valkey:8-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f  # Valkey 8.1.13
     container_name: mlp-redis
     command: ["valkey-server", "--appendonly", "yes"]
     ports:
@@ -30,11 +30,15 @@ services:
       timeout: 3s
       retries: 10
 
+  # MinIO stopped publishing free images on Docker Hub and Quay (Oct 2025), so minio/minio:latest no
+  # longer pulls. Chainguard's free rebuild is used instead, pinned by digest (it only publishes :latest).
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio@sha256:a9e0dbb756a51d4fdbf529f1b8918ef497578517cb964d9a1c57ab7978dacd4a
     container_name: mlp-minio
-    profiles: ["storage"]
-    command: server /data --console-address ":9001"
+    profiles: ["storage", "full"]
+    # The image runs as uid 65532; a fresh named volume is owned by root. Dev only, so run as root here.
+    user: "0:0"
+    command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: mlp_minio
       MINIO_ROOT_PASSWORD: mlp_minio_password
@@ -44,21 +48,20 @@ services:
     volumes:
       - mlp_miniodata:/data
 
+  # Creates the media bucket. The image has no shell, so the alias comes from MC_HOST_local and
+  # restart: on-failure retries until MinIO accepts connections.
   minio-init:
-    image: minio/mc:latest
-    profiles: ["storage"]
+    image: cgr.dev/chainguard/minio-client@sha256:cc9ffb16e7edded457951b7a198c31c8e53b9ef4a47a2dc2c43078e98f8989a3
+    profiles: ["storage", "full"]
     depends_on:
       - minio
-    entrypoint: >
-      /bin/sh -c "
-      sleep 3;
-      mc alias set local http://minio:9000 mlp_minio mlp_minio_password;
-      mc mb -p local/live-planner-media || true;
-      exit 0;
-      "
+    environment:
+      MC_HOST_local: http://mlp_minio:mlp_minio_password@minio:9000
+    command: ["mb", "--ignore-existing", "local/live-planner-media"]
+    restart: on-failure
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.17.0
     container_name: mlp-prometheus
     profiles: ["observability", "full"]
     volumes:

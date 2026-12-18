@@ -34,6 +34,19 @@ export interface MfaSetup {
   otpauthUri: string;
 }
 
+/** Aggregate product analytics: counts and ratios only (ratios 0..1, null until there is data). */
+export interface ProductMetrics {
+  product: {
+    dau: number; wau: number; mau: number;
+    signups30d: number; cohortSize: number;
+    activationRate: number | null;
+    retentionD1: number | null; retentionD7: number | null; retentionD30: number | null;
+    tasksCompleted7d: number; tasksCompletedPerWau: number | null;
+  };
+  aiRequestsMonth: number;
+  aiRequestsPerMau: number | null;
+}
+
 export interface DashboardMetrics {
   activeUsers: number;
   premiumSubscribers: number;
@@ -183,6 +196,10 @@ export class AdminApiService {
 
   dashboardMetrics(): Observable<DashboardMetrics> {
     return this.http.get<DashboardMetrics>(`${this.baseUrl}/dashboard/metrics`);
+  }
+
+  productMetrics(): Observable<ProductMetrics> {
+    return this.http.get<ProductMetrics>(`${this.baseUrl}/dashboard/product`);
   }
 
   users(filter: { q?: string; status?: string; plan?: string; page?: number; size?: number }): Observable<AdminUserMeta[]> {

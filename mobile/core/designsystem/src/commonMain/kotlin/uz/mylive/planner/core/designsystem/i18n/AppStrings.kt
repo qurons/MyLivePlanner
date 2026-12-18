@@ -34,6 +34,10 @@ data class AppStrings(
     val aiTitle: String,
     val aiGreeting: String,
     val aiDraftFallback: (String) -> String,
+    /** AI requests left today, as the server counts them: (left, limit). */
+    val aiQuotaLeft: (Int, Int) -> String,
+    /** The AI limit is used up; the argument is when it resets, already formatted. */
+    val aiLimitReached: (String) -> String,
     val aiYearlyStep: (String) -> String,
     val aiWeekTask: (String) -> String,
     val aiAccepted: String,

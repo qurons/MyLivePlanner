@@ -16,6 +16,8 @@ import uz.mylive.planner.core.database.GoalEntity
 import uz.mylive.planner.core.database.PlannerDatabase
 import uz.mylive.planner.core.database.TaskEntity
 import uz.mylive.planner.core.designsystem.*
+import uz.mylive.planner.core.network.AiQuotaDto
+import uz.mylive.planner.core.network.ApiException
 import uz.mylive.planner.core.network.PlannerApiClient
 
 data class ChatBubble(val isUser: Boolean, val text: String)
@@ -32,8 +34,19 @@ data class AiCoachUiState(
         ChatBubble(false, I18n.current.aiGreeting)
     ),
     val pendingDraft: AiDraftPreview? = null,
-    val isSending: Boolean = false
+    val isSending: Boolean = false,
+    /** The daily chat quota as the server reports it; null until loaded or when offline. */
+    val chatQuota: AiQuotaDto? = null
 )
+
+/** "2026-12-19T00:00+05:00" -> "2026-12-19 00:00": the server already sends the user's own time zone. */
+internal fun formatReset(resetAt: String): String = resetAt.take(16).replace('T', ' ')
+
+private val RESET_AT = Regex("\"resetAt\"\\s*:\\s*\"([^\"]+)\"")
+
+/** The reset time from an AI_LIMIT_REACHED error body, if the error is one. */
+internal fun limitResetAt(error: Throwable): String? =
+    (error as? ApiException)?.takeIf { it.status == 429 }?.let { RESET_AT.find(it.message.orEmpty())?.groupValues?.get(1) ?: "" }
 
 sealed interface AiIntent {
     data class SendMessage(val text: String) : AiIntent
@@ -45,6 +58,17 @@ class AiCoachStore(
     private val apiClient: PlannerApiClient,
     private val db: PlannerDatabase
 ) : MviStore<AiCoachUiState, AiIntent, Unit>(AiCoachUiState()) {
+
+    init {
+        refreshQuota()
+    }
+
+    private fun refreshQuota() {
+        scope.launch {
+            runCatching { apiClient.aiUsage().quota("CHAT") }
+                .onSuccess { q -> setState { copy(chatQuota = q) } }
+        }
+    }
 
     override fun onIntent(intent: AiIntent) {
         when (intent) {
@@ -63,10 +87,16 @@ class AiCoachStore(
             )
         }
         scope.launch {
-            val reply = runCatching { apiClient.aiChat(text.trim()).reply }
-                .getOrElse {
-                    I18n.current.aiDraftFallback(text.trim())
-                }
+            val result = runCatching { apiClient.aiChat(text.trim()).reply }
+            val resetAt = result.exceptionOrNull()?.let(::limitResetAt)
+            if (resetAt != null) {
+                // Out of quota: say when it comes back instead of pretending the AI answered.
+                val notice = I18n.current.aiLimitReached(formatReset(resetAt).ifBlank { "—" })
+                setState { copy(messages = messages + ChatBubble(false, notice), isSending = false) }
+                refreshQuota()
+                return@launch
+            }
+            val reply = result.getOrElse { I18n.current.aiDraftFallback(text.trim()) }
             val draft = AiDraftPreview(
                 title = text.trim(),
                 yearlyStep = I18n.current.aiYearlyStep(text.trim()),
@@ -79,6 +109,7 @@ class AiCoachStore(
                     isSending = false
                 )
             }
+            refreshQuota()
         }
     }
 
@@ -106,6 +137,13 @@ fun AiCoachScreen(store: AiCoachStore) {
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text(LocalStrings.current.aiTitle, style = MaterialTheme.typography.headlineLarge)
+        state.chatQuota?.takeIf { it.limit >= 0 }?.let { q ->
+            Text(
+                LocalStrings.current.aiQuotaLeft((q.limit - q.used).coerceAtLeast(0).toInt(), q.limit),
+                style = MaterialTheme.typography.bodySmall,
+                color = UfqColors.Ink2
+            )
+        }
         Spacer(Modifier.height(10.dp))
 
         LazyColumn(

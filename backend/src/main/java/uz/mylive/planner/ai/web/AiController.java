@@ -103,7 +103,7 @@ public class AiController {
 
     @PostMapping("/goals/{id}/smart-check")
     public Map<String, Object> smartCheck(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return aiService.smartCheckGoal(CurrentUser.id(jwt), id);
+        return aiService.smartCheckGoal(CurrentUser.id(jwt), CurrentUser.isPremium(jwt), id);
     }
 
     public record MissionWizardRequest(String familyNote, String friendNote, String colleagueNote) {}

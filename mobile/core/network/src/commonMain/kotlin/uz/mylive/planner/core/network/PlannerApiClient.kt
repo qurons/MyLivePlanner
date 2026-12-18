@@ -94,6 +94,21 @@ data class AiChatRequestDto(val conversationId: String? = null, val message: Str
 @Serializable
 data class AiChatResponseDto(val conversationId: String, val messageId: String, val reply: String)
 
+/** One AI quota from the server: limit -1 means unlimited, resetAt is ISO-8601 with offset. */
+@Serializable
+data class AiQuotaDto(val quota: String, val used: Long, val limit: Int, val window: String, val resetAt: String)
+
+/** The caller's AI quotas. The app shows these numbers and never hardcodes its own limits. */
+@Serializable
+data class AiUsageDto(
+    val plan: String = "FREE",
+    val freeLaunch: Boolean = true,
+    val paymentsEnabled: Boolean = false,
+    val quotas: List<AiQuotaDto> = emptyList()
+) {
+    fun quota(name: String): AiQuotaDto? = quotas.firstOrNull { it.quota == name }
+}
+
 @Serializable
 data class AiParseRequestDto(val text: String)
 
@@ -178,6 +193,12 @@ class PlannerApiClient(
             url("$baseUrl/ai/chat")
             contentType(ContentType.Application.Json)
             setBody(AiChatRequestDto(conversationId, message))
+        }.body()
+
+    suspend fun aiUsage(): AiUsageDto =
+        authed {
+            method = HttpMethod.Get
+            url("$baseUrl/ai/usage")
         }.body()
 
     suspend fun updateProfile(patch: ProfilePatchDto) {

@@ -64,3 +64,17 @@ Run `verify-restore.sh` after any Postgres image upgrade. Backups sit on the VPS
 ## Caddy note
 
 The microide Caddy container bind-mounts a single file, and the host file has since been replaced, so the container still sees an older copy. Its live config was therefore reloaded from `/tmp/Caddyfile.live` inside the container: the running config plus only the `planner.mosin.uz` block. The host file also contains the same block, so it stays in place when microide restarts Caddy. Do not reload Caddy from the host file without the microide owner's OK: it carries an unapplied microide change.
+
+## Free launch and entitlements
+
+- `FREE_LAUNCH` (default `true`): no purchases (`/billing/google/verify` answers 503), `/billing/plans`
+  lists only free plans, and `/billing/entitlements` reports `paymentsEnabled: false`. Set
+  `FREE_LAUNCH=false` in `.env` only when Premium ships.
+- Plan limits and AI quotas live in one place: `EntitlementService` defaults, overridden per plan by the
+  `features` JSON of the `plans` row (seeded by V11). Change a quota there, no deploy needed.
+
+## Image versions
+
+Third-party images are pinned by digest (Postgres, Valkey, MinIO) or exact tag (Prometheus,
+Alertmanager, Grafana). To upgrade one, pull the new tag, read its release notes, and replace the pin.
+MinIO no longer publishes free images, so dev uses Chainguard's rebuild.

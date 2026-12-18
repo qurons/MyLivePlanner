@@ -3,10 +3,16 @@ package uz.mylive.planner.billing.application;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app.billing")
-public record BillingProperties(GooglePlay googlePlay) {
+public record BillingProperties(GooglePlay googlePlay, Boolean freeLaunch) {
 
     public BillingProperties {
         googlePlay = googlePlay == null ? new GooglePlay(null, null, null) : googlePlay;
+        // Free launch is the default: nothing is sold until it is switched off on purpose.
+        freeLaunch = freeLaunch == null || freeLaunch;
+    }
+
+    public boolean isFreeLaunch() {
+        return freeLaunch;
     }
 
     /**

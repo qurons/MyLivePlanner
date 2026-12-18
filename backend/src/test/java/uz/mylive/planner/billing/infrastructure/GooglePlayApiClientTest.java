@@ -30,7 +30,7 @@ class GooglePlayApiClientTest {
 
     @Test
     void isUnconfiguredWithoutPackageAndKey() {
-        var client = new GooglePlayApiClient(new BillingProperties(null), JsonMapper.builder().build());
+        var client = new GooglePlayApiClient(new BillingProperties(null, null), JsonMapper.builder().build());
         assertThat(client.isConfigured()).isFalse();
     }
 }

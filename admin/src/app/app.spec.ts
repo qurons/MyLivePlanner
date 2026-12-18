@@ -74,6 +74,17 @@ describe('Admin app', () => {
     expect(api.session()).toBeNull();
   });
 
+  it('reads aggregate product metrics from the server', () => {
+    let wau = -1;
+    api.productMetrics().subscribe(p => (wau = p.product.wau));
+    http.expectOne('/api/admin/v1/dashboard/product').flush({
+      product: { dau: 1, wau: 4, mau: 9, signups30d: 2, cohortSize: 2, activationRate: 0.5,
+        retentionD1: null, retentionD7: null, retentionD30: null, tasksCompleted7d: 3, tasksCompletedPerWau: 0.75 },
+      aiRequestsMonth: 12, aiRequestsPerMau: 1.33
+    });
+    expect(wau).toBe(4);
+  });
+
   it('explains a network failure', () => {
     expect(apiErrorMessage(new HttpErrorResponse({ status: 0 }))).toContain('aloqa');
   });

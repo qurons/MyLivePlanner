@@ -63,6 +63,9 @@ public class BillingService implements BillingApi {
      */
     @Transactional
     public Subscription verifyGooglePlayPurchase(UUID userId, String purchaseToken) {
+        if (props.isFreeLaunch()) {
+            throw new ApiException(ErrorCode.FEATURE_UNAVAILABLE, "Purchases are off during the free launch");
+        }
         if (!googlePlay.isConfigured()) {
             throw new ApiException(ErrorCode.FEATURE_UNAVAILABLE, "Google Play billing is not configured");
         }
@@ -186,8 +189,13 @@ public class BillingService implements BillingApi {
         return lapsed.size();
     }
 
+    /** During the free launch nothing is for sale, so only free plans are listed. */
     public List<Plan> listPlans() {
-        return planRepo.findAllByActiveTrueOrderByPriceAsc();
+        List<Plan> plans = planRepo.findAllByActiveTrueOrderByPriceAsc();
+        if (props.isFreeLaunch()) {
+            return plans.stream().filter(p -> p.getPrice() == null || p.getPrice().signum() == 0).toList();
+        }
+        return plans;
     }
 
     @Override

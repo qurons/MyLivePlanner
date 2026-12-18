@@ -17,6 +17,7 @@ import uz.mylive.planner.admin.infrastructure.AuditLogRepository;
 import uz.mylive.planner.admin.infrastructure.FeatureFlagRepository;
 import uz.mylive.planner.admin.infrastructure.SupportTicketRepository;
 import uz.mylive.planner.ai.api.AiApi;
+import uz.mylive.planner.analytics.api.AnalyticsApi;
 import uz.mylive.planner.billing.api.BillingApi;
 import uz.mylive.planner.identity.api.IdentityApi;
 import uz.mylive.planner.shared.config.AppProperties;
@@ -39,6 +40,7 @@ public class AdminService {
     private final IdentityApi identityApi;
     private final BillingApi billingApi;
     private final AiApi aiApi;
+    private final AnalyticsApi analyticsApi;
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
     private final AppProperties props;
@@ -51,6 +53,7 @@ public class AdminService {
             IdentityApi identityApi,
             BillingApi billingApi,
             AiApi aiApi,
+            AnalyticsApi analyticsApi,
             PasswordEncoder passwordEncoder,
             JwtEncoder jwtEncoder,
             AppProperties props
@@ -62,6 +65,7 @@ public class AdminService {
         this.identityApi = identityApi;
         this.billingApi = billingApi;
         this.aiApi = aiApi;
+        this.analyticsApi = analyticsApi;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
         this.props = props;
@@ -75,6 +79,16 @@ public class AdminService {
             BigDecimal aiCostUsdMonth,
             double aiBudgetUsd
     ) {}
+
+    /** Product analytics plus AI demand per monthly active user. */
+    public record ProductMetrics(AnalyticsApi.ProductSummary product, long aiRequestsMonth, Double aiRequestsPerMau) {}
+
+    public ProductMetrics getProductMetrics() {
+        AnalyticsApi.ProductSummary product = analyticsApi.productSummary();
+        long ai = aiApi.getMonthlyUsageSummary().totalRequests();
+        Double perMau = product.mau() == 0 ? null : Math.round(ai * 100.0 / product.mau()) / 100.0;
+        return new ProductMetrics(product, ai, perMau);
+    }
 
     public DashboardMetrics getDashboardMetrics() {
         AiApi.UsageSummary aiUsage = aiApi.getMonthlyUsageSummary();

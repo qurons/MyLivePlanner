@@ -25,7 +25,6 @@ public class AdminBootstrap {
     private final AdminUserRepository adminRepo;
     private final FeatureFlagRepository flagRepo;
     private static final Logger log = LoggerFactory.getLogger(AdminBootstrap.class);
-    static final String LEAKED_DEFAULT_PASSWORD = "Admin2026!";
 
     private final PasswordEncoder passwordEncoder;
     private final AppProperties props;
@@ -47,7 +46,6 @@ public class AdminBootstrap {
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void seedDefaults() {
-        retireLeakedDefaultPassword();
         // Every role the code defines exists as a row, so admins can be assigned to it.
         uz.mylive.planner.admin.security.AdminPermissions.ROLES.values().forEach(def ->
                 roleRepo.findByCode(def.code()).orElseGet(() -> {
@@ -84,29 +82,6 @@ public class AdminBootstrap {
             seedFlag("ai.voice_stt", false, 0, "Oʻzbekcha ovozli kiritish (v1.1)");
             seedFlag("planning.odyssey_plans", true, 100, "3 ta hayot varianti (Odisseya)");
             seedFlag("finance.cbu_auto_sync", true, 100, "Markaziy bank kurslari sinxroni");
-        }
-    }
-
-    /**
-     * Earlier builds seeded every install with a password that is published in this public repository.
-     * Any admin still using it gets the bootstrap password if one is configured, otherwise it is deactivated.
-     */
-    void retireLeakedDefaultPassword() {
-        String password = props.admin().bootstrapPassword();
-        boolean replacementAvailable = !isBlank(password) && password.length() >= 12;
-        for (AdminUser admin : adminRepo.findAll()) {
-            if (admin.getPasswordHash() == null || !passwordEncoder.matches(LEAKED_DEFAULT_PASSWORD, admin.getPasswordHash())) {
-                continue;
-            }
-            if (replacementAvailable) {
-                admin.setPasswordHash(passwordEncoder.encode(password));
-                log.warn("Admin {} used the published default password; replaced with ADMIN_BOOTSTRAP_PASSWORD", admin.getId());
-            } else {
-                admin.setActive(false);
-                log.warn("Admin {} used the published default password and was deactivated; "
-                        + "set ADMIN_BOOTSTRAP_PASSWORD to restore access", admin.getId());
-            }
-            adminRepo.save(admin);
         }
     }
 
