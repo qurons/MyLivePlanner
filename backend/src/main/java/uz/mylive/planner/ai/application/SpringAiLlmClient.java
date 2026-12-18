@@ -22,7 +22,12 @@ public class SpringAiLlmClient implements LlmClient {
                              @Value("${spring.ai.anthropic.api-key:disabled-dev-key}") String apiKey) {
         ChatClient.Builder builder = builderProvider.getIfAvailable();
         this.chatClient = builder != null ? builder.build() : null;
-        this.enabled = chatClient != null && apiKey != null && !apiKey.isBlank() && !"disabled-dev-key".equals(apiKey);
+        this.enabled = chatClient != null && isRealKey(apiKey);
+    }
+
+    /** Placeholders ("disabled", "disabled-dev-key", blank) mean no key: features use their fallback. */
+    static boolean isRealKey(String apiKey) {
+        return apiKey != null && !apiKey.isBlank() && !apiKey.startsWith("disabled");
     }
 
     public boolean enabled() {
