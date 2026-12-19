@@ -275,6 +275,8 @@ class SyncSchedulingTest {
         assertEquals(0, server.pushes.get()) // offline: no attempts
         online.value = true                    // reconnect -> immediate sync
         withTimeout(5_000) { while (engine.observePendingCount().first() > 0) delay(10) }
+        // The outbox empties after the push; the status turns SYNCED only once the pull that follows ends.
+        withTimeout(5_000) { while (engine.status.value != SyncStatus.SYNCED) delay(10) }
         assertEquals(SyncStatus.SYNCED, engine.status.value)
 
         // A new local change is pushed shortly after it is queued.
